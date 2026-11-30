@@ -2,7 +2,7 @@ export default async function Done({ searchParams }: { searchParams: Promise<{ p
   const { pc } = await searchParams;
   const ok = pc && /^\d{6}$/.test(pc);
   return (<main className="authwrap"><div className="authcard">
-    <h2>Request sent</h2>
-    {ok && <><p>Your pickup code:</p><p className="h2 mono">{pc}</p><p className="muted">Take a screenshot. Show this code at the shop. Nothing prints until the owner approves it.</p></>}
+    <h2>Submitted &#10003;</h2>
+    {ok && <><p>Your pickup code:</p><p className="h2 mono">{pc}</p><p className="muted">Take a screenshot. Show this code at the shop. The owner has your request. Nothing prints until the owner approves it.</p></>}
   </div></main>);
 }
