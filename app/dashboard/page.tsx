@@ -1,16 +1,13 @@
 import { redirect } from "next/navigation";
-import { supabaseServer } from "@/lib/supabase/server";
+import { getOrCreateBusiness, siteUrl } from "@/lib/business";
 export default async function Dashboard() {
-  const supabase = await supabaseServer();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user, business } = await getOrCreateBusiness();
   if (!user) redirect("/login");
-  return (
-    <main className="authwrap"><div className="authcard">
-      <a href="/" className="brand">PrintDesk</a>
-      <h2>Signed in</h2>
-      <p>{user.email}</p>
-      <p className="info">Dashboard comes in a later phase. Nothing here is a real stat yet.</p>
-      <form action="/auth/signout" method="post"><button className="pill">Log out</button></form>
-    </div></main>
-  );
+  return (<>
+    <h1 className="h2">{business?.name}</h1>
+    <p className="muted">Signed in as {user.email}</p>
+    <div className="panel"><b>Your customer link</b><p className="mono">{siteUrl()}/p/{business?.code}</p>
+      <a className="pill" href="/dashboard/qr">Get your QR code</a></div>
+    <p className="muted">Print requests will appear here once customers can upload files (a later phase). No stats are shown until there is real data.</p>
+  </>);
 }

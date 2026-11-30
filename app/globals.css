@@ -31,3 +31,18 @@ h1 em{font-style:normal}
 .authcard .pill:disabled{opacity:.6}
 .err{color:#b91c1c;margin:0;font-size:14px}.info{color:var(--muted);margin:0;font-size:14px}.alt{font-size:14px;color:var(--muted);margin:0}
 .alt a{color:var(--ink)}
+.dash{min-height:100vh;background:#f4f7fb}
+.dashbar{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:#fff;border-bottom:1px solid #e2e8f0;flex-wrap:wrap;gap:8px}
+.dashbar nav{display:flex;gap:16px;align-items:center;font-size:14px;font-weight:500}.dashbar nav a{color:var(--ink);text-decoration:none;min-height:44px;display:flex;align-items:center}
+.dashbar .brand{font-family:'Instrument Serif',serif;font-size:26px;color:var(--ink);text-decoration:none}
+.dashbody{max-width:760px;margin:0 auto;padding:24px}
+.h2{font-family:'Instrument Serif',serif;font-weight:400;font-size:40px;letter-spacing:-1px;margin:0 0 8px}
+.panel{background:#fff;border-radius:16px;padding:20px;margin:16px 0;display:flex;flex-direction:column;gap:12px;border:1px solid #e2e8f0}
+.panel.center{align-items:center;text-align:center}
+.form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
+.form input,.form textarea{font:inherit;font-weight:400;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;min-height:44px}
+.form .check{flex-direction:row;align-items:center;gap:10px}.form .check input{width:20px;min-height:20px}
+.form .pill,.panel .pill{border:0;cursor:pointer;align-self:flex-start;text-align:center}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.muted{color:var(--muted);font-size:14px}.mono{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
+.printsheet{max-width:640px;margin:40px auto;text-align:center;font-family:Inter,sans-serif}.printsheet img{width:100%;max-width:520px}
+@media print{.noprint{display:none}}
