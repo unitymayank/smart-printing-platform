@@ -1,9 +1,11 @@
 import "./globals.css";
+import ThemeToggle from "./ThemeToggle";
 export const metadata = { title: "PrintDesk (placeholder name)", description: "QR-based smart printing for print shops" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (<html lang="en"><head>
+  return (<html lang="en" suppressHydrationWarning><head>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Instrument+Serif&display=swap" rel="stylesheet" />
-  </head><body>{children}</body></html>);
+  <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}" }} />
+  </head><body>{children}<ThemeToggle /></body></html>);
 }

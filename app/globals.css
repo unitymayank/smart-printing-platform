@@ -46,3 +46,15 @@ h1 em{font-style:normal}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.muted{color:var(--muted);font-size:14px}.mono{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
 .printsheet{max-width:640px;margin:40px auto;text-align:center;font-family:Inter,sans-serif}.printsheet img{width:100%;max-width:520px}
 @media print{.noprint{display:none}}
+.info-sec{max-width:760px;margin:0 auto;padding:64px 24px;line-height:1.6}.info-sec ol{padding-left:20px}
+.themebtn{position:fixed;right:16px;bottom:16px;z-index:50;border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:9999px;padding:10px 16px;font:inherit;font-size:13px;cursor:pointer;min-height:44px}
+html[data-theme=dark]{color-scheme:dark;--ink:#e6ebf2;--muted:#a3b1c6}
+html[data-theme=dark] body{background:#0b1220}
+html[data-theme=dark] .hero,html[data-theme=dark] .authwrap{background:linear-gradient(180deg,#0f1a2e,#0b1220)}
+html[data-theme=dark] .dash{background:#0b1220}
+html[data-theme=dark] .authcard,html[data-theme=dark] .dashbar,html[data-theme=dark] .panel{background:#151f33;border-color:#27344d;box-shadow:none}
+html[data-theme=dark] .authcard input,html[data-theme=dark] .form input,html[data-theme=dark] .form textarea,html[data-theme=dark] .form select{background:#0e1727;color:#e6ebf2;border-color:#34445f}
+html[data-theme=dark] .pill{background:#e6ebf2;color:#0b1220}
+html[data-theme=dark] .err{color:#fca5a5}
+html[data-theme=dark] .themebtn{background:#151f33;color:#e6ebf2;border-color:#34445f}
+html[data-theme=dark] .info-sec{color:#e6ebf2}

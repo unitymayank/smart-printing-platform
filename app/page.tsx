@@ -2,6 +2,7 @@
 // Hero video is NOT included yet: source/licence unconfirmed. Uses spec's navy fallback.
 export default function Home() {
   return (
+    <>
     <main className="hero">
       <nav className="nav">
         <div className="brand">PrintDesk</div>
@@ -14,5 +15,15 @@ export default function Home() {
         <a className="pill lg fr d4" href="/signup">Start your print shop</a>
       </section>
     </main>
+    <section id="how" className="info-sec"><h2 className="h2">How it works</h2>
+      <ol><li>The shop gets a permanent QR code and puts it on the counter.</li><li>A customer scans it, uploads files (or front and back of an ID card), previews them on an A4 page and sends.</li><li>The owner sees the request, checks the file and approves or rejects it. Nothing prints without that tap.</li><li>A small helper on the shop computer prints approved jobs on any printer the computer can use.</li></ol></section>
+    <section id="shops" className="info-sec"><h2 className="h2">For shops</h2>
+      <p>Free to start. No customer accounts, no WhatsApp back and forth. Works with the printer you already have. Customers see a pickup code when they send, so you always know which job is whose.</p></section>
+    <section id="faq" className="info-sec"><h2 className="h2">FAQ</h2>
+      <p><b>Do customers need an account?</b> No. They scan, upload and send.</p>
+      <p><b>Which files work?</b> PDF, JPG, PNG and Word files, up to 5 files and 20 MB each.</p>
+      <p><b>Is it private?</b> Files are stored privately and only the shop owner can open them.</p>
+      <p><b>Which printers work?</b> Any printer your shop computer can already print to.</p></section>
+    </>
   );
 }
