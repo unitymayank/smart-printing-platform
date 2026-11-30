@@ -1,0 +1,33 @@
+:root{--ink:#0f172a;--muted:hsl(215,25%,32%);--fallback:hsl(201,100%,13%)}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,sans-serif;color:var(--ink);background:var(--fallback)}
+.hero{position:relative;min-height:100vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#e8eef5,#cfdbe8)}
+.nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;max-width:1280px;width:100%;margin:0 auto;padding:24px 32px}
+.brand{font-family:'Instrument Serif',serif;font-size:30px}
+.links{display:flex;gap:40px;font-size:14px;font-weight:500}
+.links a{color:var(--ink);text-decoration:none}
+.right{justify-self:end}
+.pill{display:inline-block;border-radius:9999px;background:#000;color:#fff;text-decoration:none;font-weight:500;font-size:14px;padding:10px 24px;transition:transform 200ms ease-in-out}
+.pill:hover{transform:scale(1.03)}
+.pill.lg{font-size:16px;padding:20px 56px}
+.content{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;max-width:1280px;margin:0 auto;padding:0 32px}
+h1{font-family:'Instrument Serif',serif;font-weight:400;font-size:80px;line-height:.95;letter-spacing:-2.46px;margin:0}
+h1 em{font-style:normal}
+.sub{max-width:670px;line-height:1.625;color:var(--muted);font-size:18px;margin:24px 0 48px}
+.fr{opacity:0;animation:fr .8s ease-out forwards}
+.d2{animation-delay:.2s}.d4{animation-delay:.4s}
+@keyframes fr{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:767px){h1{font-size:48px}.links{display:none}.nav{grid-template-columns:1fr auto}}
+@media(prefers-reduced-motion:reduce){.fr{animation:none;opacity:1}}
+.authwrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:linear-gradient(180deg,#e8eef5,#cfdbe8)}
+.authcard{background:#fff;border-radius:20px;padding:32px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:16px;box-shadow:0 10px 40px rgba(15,23,42,.12)}
+.authcard h2{font-family:'Instrument Serif',serif;font-weight:400;font-size:40px;letter-spacing:-1px;margin:0;line-height:1}
+.authcard .brand{color:var(--ink);text-decoration:none}
+.authcard label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
+.authcard input{font:inherit;font-weight:400;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;width:100%;min-height:44px}
+.authcard .pw{display:flex;gap:8px;align-items:center}
+.ghost{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;cursor:pointer;min-height:44px;padding:0 8px}
+.authcard .pill{border:0;cursor:pointer;text-align:center;padding:14px 24px}
+.authcard .pill:disabled{opacity:.6}
+.err{color:#b91c1c;margin:0;font-size:14px}.info{color:var(--muted);margin:0;font-size:14px}.alt{font-size:14px;color:var(--muted);margin:0}
+.alt a{color:var(--ink)}
