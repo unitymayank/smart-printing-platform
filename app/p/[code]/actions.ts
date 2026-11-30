@@ -33,6 +33,7 @@ export async function submitJob(code: string, _prev: SubmitState, formData: Form
     sides: pick("sides", ["single", "double"], "single"),
     paper: pick("paper", ["A4", "A3", "Letter"], "A4"),
     pages: String(formData.get("pages") ?? "").trim().slice(0, 40),
+    id_mode: pick("idmode", ["same", "duplex"], ""),
     note: String(formData.get("note") ?? "").trim().slice(0, 300),
   };
   const token = randomBytes(24).toString("hex");

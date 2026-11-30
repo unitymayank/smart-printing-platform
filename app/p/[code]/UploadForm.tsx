@@ -47,6 +47,46 @@ async function render(file: File, e: Edit): Promise<File> {
   return new File([blob], file.name.replace(/\.\w+$/, "") + "-a4.jpg", { type: "image/jpeg" });
 }
 
+
+type IdLayout = "same" | "duplex";
+const ID_W = 0.408; // real ID card width, 85.6 mm on a 210 mm wide page
+function loadImg(f: File): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(f);
+  return new Promise((ok, no) => { const i = new Image(); i.onload = () => { URL.revokeObjectURL(url); ok(i); }; i.onerror = no; i.src = url; });
+}
+function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, img: HTMLImageElement, cy: number, k: number) {
+  const w = W * ID_W * k, h = (w * img.height) / img.width, x = (W - w) / 2, y = cy * H - h / 2;
+  ctx.drawImage(img, x, y, w, h); ctx.strokeStyle = "#999"; ctx.lineWidth = Math.max(1, W / 1000); ctx.strokeRect(x, y, w, h);
+}
+function drawIdPage(ctx: CanvasRenderingContext2D, W: number, H: number, cards: { img: HTMLImageElement; cy: number }[], k: number) {
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); cards.forEach((c) => drawCard(ctx, W, H, c.img, c.cy, k));
+}
+function idPages(front: HTMLImageElement, back: HTMLImageElement, layout: IdLayout) {
+  return layout === "same" ? [[{ img: front, cy: 0.27 }, { img: back, cy: 0.6 }]] : [[{ img: front, cy: 0.3 }], [{ img: back, cy: 0.3 }]];
+}
+function IdPreview({ front, back, layout, k }: { front: File; back: File; layout: IdLayout; k: number }) {
+  const [imgs, setImgs] = useState<HTMLImageElement[] | null>(null);
+  const refs = useRef<(HTMLCanvasElement | null)[]>([]);
+  useEffect(() => { Promise.all([loadImg(front), loadImg(back)]).then(setImgs).catch(() => setImgs(null)); }, [front, back]);
+  const pages = imgs ? idPages(imgs[0], imgs[1], layout) : [];
+  useEffect(() => { pages.forEach((cards, i) => { const c = refs.current[i]; if (c) drawIdPage(c.getContext("2d")!, c.width, c.height, cards, k); }); });
+  return (<div className="row" style={{ justifyContent: "center", alignItems: "flex-start" }}>
+    {pages.map((_, i) => (<div key={i} style={{ textAlign: "center" }}>
+      <canvas ref={(el) => { refs.current[i] = el; }} width={595} height={842} style={{ width: "100%", maxWidth: 260, aspectRatio: "210 / 297", border: "1px solid #bbb", background: "#fff" }} />
+      <div className="muted">{layout === "same" ? "One A4 side: front on top, back below" : i === 0 ? "Sheet, front side: ID front" : "Sheet, back side: ID back"}</div></div>))}
+  </div>);
+}
+async function renderId(front: File, back: File, layout: IdLayout, k: number): Promise<File[]> {
+  const [f, b] = await Promise.all([loadImg(front), loadImg(back)]);
+  const out: File[] = [];
+  for (const [i, cards] of idPages(f, b, layout).entries()) {
+    const c = document.createElement("canvas"); c.width = A4.w; c.height = A4.h; drawIdPage(c.getContext("2d")!, A4.w, A4.h, cards, k);
+    const blob: Blob = await new Promise((ok, no) => c.toBlob((x) => (x ? ok(x) : no()), "image/jpeg", 0.92));
+    out.push(new File([blob], `id-card-${layout}-${i + 1}.jpg`, { type: "image/jpeg" }));
+  }
+  return out;
+}
+
 export default function UploadForm({ code }: { code: string }) {
   const [state, action, pending] = useActionState<SubmitState, FormData>(submitJob.bind(null, code), null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -55,6 +95,10 @@ export default function UploadForm({ code }: { code: string }) {
   const [edits, setEdits] = useState<Edit[]>([]);
   const [clientErr, setClientErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"docs" | "id">("docs");
+  const [layout, setLayout] = useState<IdLayout>("same");
+  const [idScale, setIdScale] = useState(1);
+  const [idFiles, setIdFiles] = useState<File[]>([]);
 
   function check(e: React.ChangeEvent<HTMLInputElement>) {
     const fs = Array.from(e.target.files ?? []);
@@ -62,15 +106,25 @@ export default function UploadForm({ code }: { code: string }) {
   }
   function toPreview(ev: React.FormEvent) {
     ev.preventDefault(); if (clientErr) return;
-    const fs = Array.from((formRef.current!.elements.namedItem("files") as HTMLInputElement).files ?? []);
+    const el = formRef.current!.elements;
+    if (mode === "id") {
+      const a = (el.namedItem("idfront") as HTMLInputElement).files?.[0], b = (el.namedItem("idback") as HTMLInputElement).files?.[0];
+      if (!a || !b) { setClientErr("Please choose both the front and the back of the ID card."); return; }
+      if (a.size > 20 * 1024 * 1024 || b.size > 20 * 1024 * 1024) { setClientErr("One image is bigger than 20 MB."); return; }
+      setIdFiles([a, b]); setStep("preview"); window.scrollTo(0, 0); return;
+    }
+    const fs = Array.from((el.namedItem("files") as HTMLInputElement).files ?? []);
     if (!fs.length) { setClientErr("Please choose at least one file."); return; }
     setFiles(fs); setEdits(fs.map(() => ({ ...FRESH }))); setStep("preview"); window.scrollTo(0, 0);
   }
   async function send() {
     setBusy(true); setClientErr("");
     try {
-      const fd = new FormData(formRef.current!); fd.delete("files");
-      for (let i = 0; i < files.length; i++) fd.append("files", isImg(files[i]) ? await render(files[i], edits[i]) : files[i]);
+      const fd = new FormData(formRef.current!); fd.delete("files"); fd.delete("idfront"); fd.delete("idback");
+      if (mode === "id") {
+        for (const f of await renderId(idFiles[0], idFiles[1], layout, idScale)) fd.append("files", f);
+        fd.set("idmode", layout); fd.set("paper", "A4"); fd.set("sides", layout === "duplex" ? "double" : "single");
+      } else for (let i = 0; i < files.length; i++) fd.append("files", isImg(files[i]) ? await render(files[i], edits[i]) : files[i]);
       startTransition(() => action(fd));
     } catch { setClientErr("Could not prepare your pages. Please go back and try again."); }
     setBusy(false);
@@ -80,8 +134,18 @@ export default function UploadForm({ code }: { code: string }) {
   return (<>
     <form ref={formRef} onSubmit={toPreview} className="form" style={{ display: step === "form" ? undefined : "none" }}>
       <label>Your name (optional)<input name="name" maxLength={80} /></label>
-      <label>Files (PDF, JPG, PNG or DOCX, up to 5 files, 20 MB each)
-        <input type="file" name="files" multiple required accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={check} /></label>
+      <div className="row">
+        <label><input type="radio" checked={mode === "docs"} onChange={() => setMode("docs")} /> Documents</label>
+        <label><input type="radio" checked={mode === "id"} onChange={() => setMode("id")} /> ID card (Aadhaar, PAN...)</label>
+      </div>
+      {mode === "docs" ? <label>Files (PDF, JPG, PNG or DOCX, up to 5 files, 20 MB each)
+        <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={check} /></label> : <>
+        <label>ID front (photo or scan, JPG or PNG)<input type="file" name="idfront" accept=".png,.jpg,.jpeg" /></label>
+        <label>ID back (photo or scan, JPG or PNG)<input type="file" name="idback" accept=".png,.jpg,.jpeg" /></label>
+        <label>How should it print?<select value={layout} onChange={(e) => setLayout(e.target.value as IdLayout)}>
+          <option value="same">Front and back on the same side of one A4 page</option>
+          <option value="duplex">Front on one side, back on the other side of the A4 sheet</option></select></label>
+        <span className="muted">Your ID images stay private: they go only to this shop, and are not read by any AI.</span></>}
       <label>Copies<input type="number" name="copies" min={1} max={100} defaultValue={1} /></label>
       <label>Colour<select name="color"><option value="bw">Black and white</option><option value="color">Colour</option></select></label>
       <label>Sides<select name="sides"><option value="single">Single side</option><option value="double">Both sides</option></select></label>
@@ -94,7 +158,10 @@ export default function UploadForm({ code }: { code: string }) {
     </form>
     {step === "preview" && (<div className="form">
       <h2 className="h2">Check your pages</h2>
-      {files.map((f, i) => isImg(f)
+      {mode === "id" && idFiles.length === 2 && <div className="panel" style={{ alignItems: "center" }}>
+        <IdPreview front={idFiles[0]} back={idFiles[1]} layout={layout} k={idScale} />
+        <label>Card size (100% = real ID size)<input type="range" min={0.6} max={1.6} step={0.05} value={idScale} onChange={(e) => setIdScale(+e.target.value)} /></label></div>}
+      {mode === "docs" && files.map((f, i) => isImg(f)
         ? <PageEditor key={i} file={f} edit={edits[i]} onEdit={(e) => setEdits(edits.map((x, j) => (j === i ? e : x)))} />
         : <div className="panel" key={i}><b>{f.name}</b><span className="muted">{/\.pdf$/i.test(f.name) ? "PDF files are printed exactly as they are. Editing is not available for PDFs yet." : "Word files are printed as they are. Preview is not available for Word files yet."}</span></div>)}
       {err && <p className="err" role="alert">{err}</p>}
