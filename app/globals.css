@@ -40,7 +40,7 @@ h1 em{font-style:normal}
 .panel{background:#fff;border-radius:16px;padding:20px;margin:16px 0;display:flex;flex-direction:column;gap:12px;border:1px solid #e2e8f0}
 .panel.center{align-items:center;text-align:center}
 .form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:500}
-.form input,.form textarea{font:inherit;font-weight:400;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;min-height:44px}
+.form input,.form textarea,.form select{font:inherit;font-weight:400;padding:12px 14px;border:1px solid #cbd5e1;border-radius:12px;min-height:44px}
 .form .check{flex-direction:row;align-items:center;gap:10px}.form .check input{width:20px;min-height:20px}
 .form .pill,.panel .pill{border:0;cursor:pointer;align-self:flex-start;text-align:center}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.muted{color:var(--muted);font-size:14px}.mono{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
