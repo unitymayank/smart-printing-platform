@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getOrCreateBusiness } from "@/lib/business";
-import { setJobStatus } from "./actions";
+import { setJobStatus, deleteJob } from "./actions";
 const LABEL: Record<string,string> = { submitted:"New", pending_approval:"New", approved:"Approved", rejected:"Rejected", queued:"Waiting to print", printing:"Printing", printed:"Printed", ready_for_pickup:"Ready for pickup", failed:"Failed", printer_offline:"Printer offline", cancelled:"Cancelled" };
 const NEXT: Record<string,[string,string][]> = { submitted:[["approved","Approve"],["rejected","Reject"]], pending_approval:[["approved","Approve"],["rejected","Reject"]], approved:[["queued","Send to print queue"],["rejected","Reject"]], queued:[["printed","Mark printed"],["cancelled","Cancel"]], printing:[["printed","Mark printed"]], printed:[["ready_for_pickup","Ready for pickup"]], failed:[["queued","Retry"],["cancelled","Cancel"]], printer_offline:[["queued","Retry"],["cancelled","Cancel"]] };
 export default async function Jobs() {
@@ -32,6 +32,7 @@ export default async function Jobs() {
         <input name="note" placeholder="Note to customer (optional)" maxLength={500} />
         {(NEXT[j.status] ?? []).map(([v, t]) => <button key={v} name="status" value={v} className="pill">{t}</button>)}
       </form>
+      <form action={deleteJob}><input type="hidden" name="id" value={j.id} /><button className="ghost">Delete request and files</button></form>
       {j.owner_note && <span className="muted">Your note: {j.owner_note}</span>}
     </div>))}
   </>);
