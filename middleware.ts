@@ -20,6 +20,15 @@ export async function middleware(req: NextRequest) {
     const url = req.nextUrl.clone(); url.pathname = "/login"; url.search = "";
     return NextResponse.redirect(url);
   }
+  if (user && req.nextUrl.pathname.startsWith("/dashboard")) {
+    // Server-side trial check: an ended trial is signed out at once.
+    const { data: ok } = await supabase.rpc("check_my_access");
+    if (ok === false) {
+      await supabase.auth.signOut();
+      const url = req.nextUrl.clone(); url.pathname = "/login"; url.search = "?e=trial";
+      return NextResponse.redirect(url);
+    }
+  }
   return res;
 }
 export const config = { matcher: ["/dashboard/:path*", "/login", "/signup"] };

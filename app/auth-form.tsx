@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -11,6 +11,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [show, setShow] = useState(false);
   const [msg, setMsg] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (new URLSearchParams(location.search).get("e") === "trial") setMsg({ kind: "error", text: "Your trial has ended. Please ask the admin to extend it or make it a full account." }); }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,7 +33,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
     } else {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setBusy(false);
-      if (error) return setMsg({ kind: "error", text: error.message });
+      if (error) return setMsg({ kind: "error", text: /banned/i.test(error.message) ? "Your trial has ended. Please ask the admin to extend it or make it a full account." : error.message });
       router.push("/dashboard"); router.refresh();
     }
   }
