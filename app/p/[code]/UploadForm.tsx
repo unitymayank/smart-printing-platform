@@ -1,7 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { submitJob, type SubmitState } from "./actions";
-import { loadCv, findDocument, warpDocument, canvasToJpegFile, type Pt } from "./scanner";
+import { findDocument, warpDocument, canvasToJpegFile, type Pt } from "./scanner";
 
 type Edit = { cx: number; cy: number; zoom: number; rot: number };
 type Img = HTMLImageElement | ImageBitmap;
@@ -68,9 +68,8 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
   async function apply() {
     setBusy(true); setErr("");
     try {
-      const cv = await loadCv();
       const bmp = await loadScaled(file, 3300);
-      const out = warpDocument(cv, bmp, pts);
+      const out = warpDocument(bmp, pts);
       onApply(await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg"));
     } catch { setErr("Could not crop this photo. Check the corners and try again."); }
     setBusy(false);
@@ -98,14 +97,13 @@ function ScannedPageEditor({ file, edit, onEdit, onWork }: { file: File; edit: E
     let live = true;
     (async () => {
       try {
-        const cv = await loadCv();
         const bmp = await loadScaled(file, 1200);
-        const pts = findDocument(cv, bmp);
+        const pts = findDocument(bmp);
         if (!live) return;
         if (!pts) { setPhase("failed"); return; }
         setCorners(pts);
         const big = await loadScaled(file, 3300);
-        const out = warpDocument(cv, big, pts);
+        const out = warpDocument(big, pts);
         const f = await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg");
         if (!live) return;
         setWork(f); onEdit({ ...FRESH }); setPhase("done");

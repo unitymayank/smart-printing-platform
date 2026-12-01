@@ -1,31 +1,10 @@
 "use client";
 // On-device document scanner: finds a document in a photo and straightens it.
-// Everything runs in the customer's browser with OpenCV.js - no photo leaves the
-// phone for scanning, and no AI service is involved.
+// Pure JavaScript (no downloads, no AI, no server) so it works fast on cheap
+// phones. Photos never leave the customer's device for scanning.
 
 export type Pt = { x: number; y: number }; // normalized 0..1 of the image it came from
 type Img = HTMLImageElement | ImageBitmap;
-
-let cvReady: Promise<any> | null = null;
-export function loadCv(): Promise<any> {
-  if (!cvReady)
-    cvReady = new Promise((res, rej) => {
-      const w0 = window as any;
-      if (w0.cv) { res(w0.cv && typeof w0.cv.then === "function" ? w0.cv.then((v: any) => v) : w0.cv); return; }
-      const s = document.createElement("script");
-      s.src = "/vendor/opencv.js";
-      s.async = true;
-      s.onload = async () => {
-        try {
-          const w = window as any;
-          res(w.cv && typeof w.cv.then === "function" ? await w.cv : w.cv);
-        } catch (e) { cvReady = null; rej(e); }
-      };
-      s.onerror = () => { cvReady = null; rej(new Error("opencv-load")); };
-      document.head.appendChild(s);
-    });
-  return cvReady;
-}
 
 function toCanvas(img: Img, maxEdge: number): HTMLCanvasElement {
   const s = Math.min(1, maxEdge / Math.max(img.width, img.height));
@@ -36,52 +15,70 @@ function toCanvas(img: Img, maxEdge: number): HTMLCanvasElement {
   return c;
 }
 
-// Find the biggest 4-sided bright-ish region that looks like a document.
-// Returns normalized corners (any order) or null when nothing convincing is found.
-export function findDocument(cv: any, img: Img): Pt[] | null {
-  const c = toCanvas(img, 900);
-  const w = c.width, h = c.height;
-  const src = cv.imread(c);
-  const gray = new cv.Mat();
-  const edges = new cv.Mat();
-  const contours = new cv.MatVector();
-  const hier = new cv.Mat();
-  let best: Pt[] | null = null;
-  try {
-    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-    cv.GaussianBlur(gray, gray, new cv.Size(5, 5), 0);
-    cv.Canny(gray, edges, 40, 120);
-    const kernel = cv.Mat.ones(3, 3, cv.CV_8U);
-    cv.dilate(edges, edges, kernel);
-    kernel.delete();
-    cv.findContours(edges, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-    let bestArea = 0;
-    for (let i = 0; i < contours.size(); i++) {
-      const cnt = contours.get(i);
-      const area = cv.contourArea(cnt);
-      if (area > w * h * 0.15) {
-        const peri = cv.arcLength(cnt, true);
-        for (const eps of [0.02, 0.04, 0.06]) {
-          const approx = new cv.Mat();
-          cv.approxPolyDP(cnt, approx, eps * peri, true);
-          if (approx.rows === 4 && cv.isContourConvex(approx) && area > bestArea) {
-            bestArea = area;
-            best = [];
-            for (let j = 0; j < 4; j++) {
-              const p = approx.intPtr(j, 0);
-              best.push({ x: p[0] / w, y: p[1] / h });
-            }
-          }
-          approx.delete();
-          if (best && bestArea === area) break;
-        }
-      }
-      cnt.delete();
-    }
-  } finally {
-    src.delete(); gray.delete(); edges.delete(); contours.delete(); hier.delete();
+// Find the largest bright region (the paper) and return its 4 corner extremes,
+// normalized. Returns null when nothing document-like is found.
+export function findDocument(img: Img): Pt[] | null {
+  const c = toCanvas(img, 320);
+  const w = c.width, h = c.height, n = w * h;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Uint8Array(n);
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) {
+    const v = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+    g[i] = v; hist[v]++;
   }
-  return best;
+  // Otsu threshold: split dark background from bright paper.
+  let sum = 0;
+  for (let t = 0; t < 256; t++) sum += t * hist[t];
+  let sumB = 0, wB = 0, maxVar = 0, thr = 140;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (wB === 0) continue;
+    const wF = n - wB; if (wF === 0) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB, mF = (sum - sumB) / wF;
+    const v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > maxVar) { maxVar = v; thr = t; }
+  }
+  const mask = new Uint8Array(n);
+  for (let i = 0; i < n; i++) mask[i] = g[i] > thr ? 1 : 0;
+  // Largest bright connected component (4-neighbour flood fill).
+  const lab = new Int32Array(n).fill(-1);
+  const stack = new Int32Array(n);
+  let best = -1, bestSize = 0, label = 0;
+  for (let s = 0; s < n; s++) {
+    if (!mask[s] || lab[s] >= 0) continue;
+    let size = 0, sp = 0;
+    stack[sp++] = s; lab[s] = label;
+    while (sp > 0) {
+      const p = stack[--sp]; size++;
+      const x = p % w, y = (p / w) | 0;
+      if (x > 0 && mask[p - 1] && lab[p - 1] < 0) { lab[p - 1] = label; stack[sp++] = p - 1; }
+      if (x < w - 1 && mask[p + 1] && lab[p + 1] < 0) { lab[p + 1] = label; stack[sp++] = p + 1; }
+      if (y > 0 && mask[p - w] && lab[p - w] < 0) { lab[p - w] = label; stack[sp++] = p - w; }
+      if (y < h - 1 && mask[p + w] && lab[p + w] < 0) { lab[p + w] = label; stack[sp++] = p + w; }
+    }
+    if (size > bestSize) { bestSize = size; best = label; }
+    label++;
+  }
+  if (best < 0) return null;
+  const frac = bestSize / n;
+  if (frac < 0.15 || frac > 0.95) return null;
+  // Corner extremes of the region.
+  let tl = Infinity, tr = -Infinity, br = -Infinity, bl = Infinity;
+  let pTl = 0, pTr = 0, pBr = 0, pBl = 0;
+  for (let p = 0; p < n; p++) {
+    if (lab[p] !== best) continue;
+    const x = p % w, y = (p / w) | 0;
+    const s2 = x + y, df = x - y;
+    if (s2 < tl) { tl = s2; pTl = p; }
+    if (s2 > br) { br = s2; pBr = p; }
+    if (df > tr) { tr = df; pTr = p; }
+    if (df < bl) { bl = df; pBl = p; }
+  }
+  const toPt = (p: number): Pt => ({ x: (p % w) / w, y: ((p / w) | 0) / h });
+  return [toPt(pTl), toPt(pTr), toPt(pBr), toPt(pBl)];
 }
 
 // Order corners as top-left, top-right, bottom-right, bottom-left.
@@ -89,32 +86,69 @@ export function orderPts(pts: Pt[]): Pt[] {
   const bySum = [...pts].sort((a, b) => a.x + a.y - (b.x + b.y));
   const tl = bySum[0], br = bySum[3];
   const rest = bySum.slice(1, 3).sort((a, b) => a.x - a.y - (b.x - b.y));
-  const tr = rest[1], bl = rest[0];
-  return [tl, tr, br, bl];
+  return [tl, rest[1], br, rest[0]];
+}
+
+// Solve the 8-parameter homography mapping src -> dst points (4 pairs).
+function homography(src: number[][], dst: number[][]): number[] {
+  const A: number[][] = [], B: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); B.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); B.push(v);
+  }
+  for (let col = 0; col < 8; col++) {
+    let piv = col;
+    for (let r = col + 1; r < 8; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
+    [A[col], A[piv]] = [A[piv], A[col]]; [B[col], B[piv]] = [B[piv], B[col]];
+    const d = A[col][col] || 1e-12;
+    for (let r = 0; r < 8; r++) {
+      if (r === col) continue;
+      const f = A[r][col] / d;
+      if (!f) continue;
+      for (let k = col; k < 8; k++) A[r][k] -= f * A[col][k];
+      B[r] -= f * B[col];
+    }
+  }
+  return B.map((b, i) => b / (A[i][i] || 1e-12));
 }
 
 // Perspective-crop the document out of img at print resolution. Returns a canvas.
-export function warpDocument(cv: any, img: Img, pts: Pt[]): HTMLCanvasElement {
-  const c = toCanvas(img, 2600);
-  const w = c.width, h = c.height;
-  const [tl, tr, br, bl] = orderPts(pts).map((p) => ({ x: p.x * w, y: p.y * h }));
+export function warpDocument(img: Img, pts: Pt[]): HTMLCanvasElement {
+  const maxEdge = 2600;
+  const c = toCanvas(img, maxEdge);
+  const cw = c.width, ch = c.height;
+  const [tl, tr, br, bl] = orderPts(pts).map((p) => ({ x: p.x * cw, y: p.y * ch }));
   const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
   const W = Math.max(2, Math.round(Math.max(dist(br, bl), dist(tr, tl))));
   const H = Math.max(2, Math.round(Math.max(dist(tr, br), dist(tl, bl))));
-  const src = cv.imread(c);
-  const dst = new cv.Mat();
-  const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [tl.x, tl.y, tr.x, tr.y, br.x, br.y, bl.x, bl.y]);
-  const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1]);
-  const M = cv.getPerspectiveTransform(srcTri, dstTri);
-  try {
-    cv.warpPerspective(src, dst, M, new cv.Size(W, H), cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar(255, 255, 255, 255));
-    const out = document.createElement("canvas");
-    out.width = W; out.height = H;
-    cv.imshow(out, dst);
-    return out;
-  } finally {
-    src.delete(); dst.delete(); srcTri.delete(); dstTri.delete(); M.delete();
+  const M = homography([[0, 0], [W, 0], [W, H], [0, H]], [[tl.x, tl.y], [tr.x, tr.y], [br.x, br.y], [bl.x, bl.y]]);
+  const ctx = c.getContext("2d", { willReadFrequently: true })!;
+  const sd = ctx.getImageData(0, 0, cw, ch).data;
+  const out = document.createElement("canvas");
+  out.width = W; out.height = H;
+  const octx = out.getContext("2d")!;
+  const od = octx.createImageData(W, H);
+  const o = od.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const di = (y * W + x) * 4;
+      const den = M[6] * x + M[7] * y + 1;
+      const sx = (M[0] * x + M[1] * y + M[2]) / den;
+      const sy = (M[3] * x + M[4] * y + M[5]) / den;
+      if (sx < 0 || sy < 0 || sx >= cw - 1 || sy >= ch - 1) { o[di] = o[di + 1] = o[di + 2] = o[di + 3] = 255; continue; }
+      const x0 = sx | 0, y0 = sy | 0, fx = sx - x0, fy = sy - y0;
+      const i00 = (y0 * cw + x0) * 4, i10 = i00 + 4, i01 = i00 + cw * 4, i11 = i01 + 4;
+      for (let k = 0; k < 3; k++) {
+        const top = sd[i00 + k] + (sd[i10 + k] - sd[i00 + k]) * fx;
+        const bot = sd[i01 + k] + (sd[i11 + k] - sd[i01 + k]) * fx;
+        o[di + k] = top + (bot - top) * fy;
+      }
+      o[di + 3] = 255;
+    }
   }
+  octx.putImageData(od, 0, 0);
+  return out;
 }
 
 export async function canvasToJpegFile(c: HTMLCanvasElement, name: string): Promise<File> {
