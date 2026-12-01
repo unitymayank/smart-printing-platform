@@ -27,6 +27,7 @@ export default function Home() {
       <p><b>Which files work?</b> PDF, JPG, PNG and Word files, up to 5 files and 20 MB each.</p>
       <p><b>Is it private?</b> Files are stored privately and only the shop owner can open them.</p>
       <p><b>Which printers work?</b> Any printer your shop computer can already print to.</p></section>
+    <footer className="info-sec" style={{ textAlign: "center", paddingTop: 24, paddingBottom: 40 }}><p className="muted">Mchhapo is a product of <b>Leaf India</b>.</p></footer>
     </>
   );
 }
