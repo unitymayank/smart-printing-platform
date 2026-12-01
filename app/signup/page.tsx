@@ -1,3 +1,3 @@
-import AuthForm from "../auth-form";
-export const metadata = { robots: { index: false, follow: false } };
-export default function Page() { return <AuthForm mode="signup" />; }
+import { redirect } from "next/navigation";
+// Public sign up is closed: new shop owners are created by the platform admin.
+export default function Page() { redirect("/login"); }

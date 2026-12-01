@@ -6,17 +6,20 @@ export default function Home() {
     <main className="hero">
       <nav className="nav">
         <div className="brand">Mchhapo</div>
-        <div className="links"><a href="#how">How it works</a><a href="#shops">For shops</a><a href="#faq">FAQ</a><a href="/login">Login</a></div>
-        <div className="right"><a className="pill" href="/signup">Start your print shop</a></div>
+        <div className="links"><a href="#how">How it works</a><a href="#account">Get an account</a><a href="#shops">For shops</a><a href="#faq">FAQ</a></div>
+        <div className="right"><a className="pill" href="/login">Get started</a></div>
       </nav>
       <section className="content">
         <h1 className="fr">Print requests, <em>approved by you</em></h1>
         <p className="sub fr d2">Customers scan your QR, upload files and set up the sheet. You review every job and approve it before anything prints.</p>
-        <a className="pill lg fr d4" href="/signup">Start your print shop</a>
+        <a className="pill lg fr d4" href="/login">Get started</a>
       </section>
     </main>
     <section id="how" className="info-sec"><h2 className="h2">How it works</h2>
       <ol><li>The shop gets a permanent QR code and puts it on the counter.</li><li>A customer scans it, uploads files (or front and back of an ID card), previews them on an A4 page and sends.</li><li>The owner sees the request, checks the file and taps Print. Nothing prints without that tap.</li><li>The request opens laid out on an A4 page and the computer's normal print window appears. The owner picks the printer and confirms - no extra software to install.</li></ol></section>
+    <section id="account" className="info-sec"><h2 className="h2">How to create an account</h2>
+      <p>New accounts are made by the admin, so nobody can sign up by mistake. It takes a few minutes:</p>
+      <ol><li>Tap <b>Get started</b> at the top of this page.</li><li>On the login page, tap <b>Create new account</b>.</li><li>WhatsApp opens with a message ready. Add your shop name and email, then send it to the admin.</li><li>The admin creates your account and sends you a link by email or WhatsApp.</li><li>Open the link. It verifies your email. Choose your own password and save it.</li><li>Log in with your email and your password. Your shop is ready.</li></ol></section>
     <section id="shops" className="info-sec"><h2 className="h2">For shops</h2>
       <p>Free to start. No customer accounts, no WhatsApp back and forth. Works with the printer you already have. Customers see a pickup code when they send, so you always know which job is whose.</p></section>
     <section id="faq" className="info-sec"><h2 className="h2">FAQ</h2>

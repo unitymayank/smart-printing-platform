@@ -50,7 +50,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
         </label>
         {msg && <p role="alert" className={msg.kind === "error" ? "err" : "info"}>{msg.text}</p>}
         <button className="pill lg" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Log in" : "Create account"}</button>
-        <p className="alt">{mode === "login" ? <>No account? <a href="/signup">Sign up</a></> : <>Already have an account? <a href="/login">Log in</a></>}</p>
+        <p className="alt">{mode === "login" ? <>No account? <a className="pill" href="https://wa.me/918871022549?text=Hi%2C%20I%20want%20a%20Mchhapo%20account%20for%20my%20print%20shop.%20My%20shop%20name%3A%20%0AMy%20email%3A%20" target="_blank" rel="noreferrer">Create new account</a><br />This opens WhatsApp to ask the admin for an account.</> : <>Already have an account? <a href="/login">Log in</a></>}</p>
       </form>
     </main>
   );

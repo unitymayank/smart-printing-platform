@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import CreateOwner from "./create-owner";
 import { supabaseServer } from "@/lib/supabase/server";
 type Row = { name: string; code: string; email: string | null; joined: string; jobs: number; new_jobs: number; printers: number; printer_last_seen: string | null };
 export default async function Admin() {
@@ -11,6 +12,7 @@ export default async function Admin() {
   return (<>
     <h1 className="h2">Admin: all shops</h1>
     <p className="muted">Only the platform admin can open this page (checked in the database). Customer files and ID documents are never shown here.</p>
+    <CreateOwner />
     {rows.map((r) => (<div className="panel" key={r.code}>
       <b>{r.name}</b>
       <span>Owner: {r.email ?? "unknown"}</span>
