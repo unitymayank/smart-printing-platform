@@ -1,4 +1,5 @@
 import { supabaseServer } from "@/lib/supabase/server";
+export const metadata = { robots: { index: false, follow: false } };
 export default async function DashLayout({ children }: { children: React.ReactNode }) {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
