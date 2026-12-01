@@ -1,6 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { submitJob, type SubmitState } from "./actions";
+import { loadCv, findDocument, warpDocument, canvasToJpegFile, type Pt } from "./scanner";
 
 type Edit = { cx: number; cy: number; zoom: number; rot: number };
 type Img = HTMLImageElement | ImageBitmap;
@@ -40,6 +41,91 @@ function PageEditor({ file, edit, onEdit }: { file: File; edit: Edit; onEdit: (e
       <button type="button" className="pill" onClick={() => onEdit({ ...edit, rot: (edit.rot + 90) % 360 })}>Rotate</button>
       <button type="button" className="pill" onClick={() => onEdit({ ...FRESH })}>Reset</button>
     </div></div>);
+}
+
+// Manual crop: original photo with four draggable corners, then Apply crop.
+function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners: Pt[] | null; onApply: (f: File) => void; onCancel: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [img, setImg] = useState<Img | null>(null);
+  const [pts, setPts] = useState<Pt[]>(corners ?? [{ x: 0.08, y: 0.08 }, { x: 0.92, y: 0.08 }, { x: 0.92, y: 0.92 }, { x: 0.08, y: 0.92 }]);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const dragIdx = useRef(-1);
+  useEffect(() => { let live = true; loadScaled(file, 1400).then((i) => { if (live) setImg(i); }).catch(() => {}); return () => { live = false; }; }, [file]);
+  useEffect(() => {
+    const c = ref.current; if (!c || !img) return;
+    const ctx = c.getContext("2d")!;
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const P = pts.map((p) => ({ x: p.x * c.width, y: p.y * c.height }));
+    ctx.strokeStyle = "#2563eb"; ctx.lineWidth = Math.max(2, c.width / 400);
+    ctx.beginPath(); P.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke();
+    P.forEach((p) => { ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(9, c.width / 60), 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.stroke(); });
+  }, [img, pts]);
+  const loc = (ev: React.PointerEvent<HTMLCanvasElement>) => { const r = ev.currentTarget.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height }; };
+  const down = (ev: React.PointerEvent<HTMLCanvasElement>) => { ev.currentTarget.setPointerCapture(ev.pointerId); const p = loc(ev); let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; bi = i; } }); dragIdx.current = bi; move(ev); };
+  const move = (ev: React.PointerEvent<HTMLCanvasElement>) => { if (dragIdx.current < 0) return; const p = loc(ev); setPts((old) => old.map((q, i) => (i === dragIdx.current ? { x: Math.min(1, Math.max(0, p.x)), y: Math.min(1, Math.max(0, p.y)) } : q))); };
+  async function apply() {
+    setBusy(true); setErr("");
+    try {
+      const cv = await loadCv();
+      const bmp = await loadScaled(file, 3300);
+      const out = warpDocument(cv, bmp, pts);
+      onApply(await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg"));
+    } catch { setErr("Could not crop this photo. Check the corners and try again."); }
+    setBusy(false);
+  }
+  return (<div className="panel" style={{ alignItems: "center" }}>
+    <b>{file.name}</b>
+    <canvas ref={ref} width={img?.width ?? 640} height={img?.height ?? 480} onPointerDown={down} onPointerMove={move} onPointerUp={() => (dragIdx.current = -1)}
+      style={{ width: "100%", maxWidth: 360, border: "1px solid #bbb", background: "#fff", touchAction: "none", cursor: "crosshair" }} />
+    <span className="muted">Drag the four circles onto the corners of the document, then tap Apply crop.</span>
+    {err && <span className="err" role="alert">{err}</span>}
+    <div className="row">
+      <button type="button" className="pill" disabled={busy} onClick={onCancel}>Cancel</button>
+      <button type="button" className="pill" disabled={busy || !img} onClick={apply}>{busy ? "Cropping..." : "Apply crop"}</button>
+    </div></div>);
+}
+
+// Wraps PageEditor: auto-detects the document in the photo, crops and straightens
+// it, and offers a manual Adjust crop toggle. All on-device, nothing sent away.
+function ScannedPageEditor({ file, edit, onEdit, onWork }: { file: File; edit: Edit; onEdit: (e: Edit) => void; onWork: (f: File) => void }) {
+  const [work, setWorkState] = useState<File>(file);
+  const setWork = (f: File) => { setWorkState(f); onWork(f); };
+  const [corners, setCorners] = useState<Pt[] | null>(null);
+  const [phase, setPhase] = useState<"scanning" | "done" | "failed" | "manual">("scanning");
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const cv = await loadCv();
+        const bmp = await loadScaled(file, 1200);
+        const pts = findDocument(cv, bmp);
+        if (!live) return;
+        if (!pts) { setPhase("failed"); return; }
+        setCorners(pts);
+        const big = await loadScaled(file, 3300);
+        const out = warpDocument(cv, big, pts);
+        const f = await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg");
+        if (!live) return;
+        setWork(f); onEdit({ ...FRESH }); setPhase("done");
+      } catch { if (live) setPhase("failed"); }
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
+  if (phase === "manual") return <ScanEditor file={file} corners={corners} onApply={(f) => { setWork(f); onEdit({ ...FRESH }); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
+  return (<div style={{ display: "contents" }}>
+    {phase === "scanning" && <div className="panel" style={{ alignItems: "center" }}><b>{file.name}</b><span className="muted" role="status">Finding the document in your photo... the first scan can take a few seconds.</span></div>}
+    {phase !== "scanning" && <>
+      {phase === "done" && work !== file && <span className="muted" style={{ textAlign: "center" }}>Document found and straightened automatically.</span>}
+      {phase === "failed" && <span className="muted" style={{ textAlign: "center" }}>Could not find the document edges on its own, so it is using your original photo. Tap Adjust crop to crop it yourself.</span>}
+      <PageEditor file={work} edit={edit} onEdit={onEdit} />
+      <div className="row" style={{ justifyContent: "center" }}>
+        <button type="button" className="pill" onClick={() => setPhase("manual")}>Adjust crop</button>
+        {work !== file && <button type="button" className="pill" onClick={() => { setWork(file); onEdit({ ...FRESH }); setPhase("failed"); }}>Use original photo</button>}
+      </div></>}
+  </div>);
 }
 
 async function render(file: File, e: Edit): Promise<File> {
@@ -143,6 +229,7 @@ export default function UploadForm({ code }: { code: string }) {
   const formRef = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState<"form" | "preview">("form");
   const [files, setFiles] = useState<File[]>([]);
+  const [works, setWorks] = useState<(File | null)[]>([]);
   const [edits, setEdits] = useState<Edit[]>([]);
   const [clientErr, setClientErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -168,7 +255,7 @@ export default function UploadForm({ code }: { code: string }) {
     if (!fs.length) { setClientErr("Please choose at least one file."); return; }
     if (fs.length > 5) { setClientErr("Please choose 5 files or fewer."); return; }
     if (fs.some((f) => f.size > 20 * 1024 * 1024)) { setClientErr("One file is bigger than 20 MB."); return; }
-    setFiles(fs); setEdits(fs.map(() => ({ ...FRESH }))); setStep("preview"); window.scrollTo(0, 0);
+    setFiles(fs); setWorks(fs.map(() => null)); setEdits(fs.map(() => ({ ...FRESH }))); setStep("preview"); window.scrollTo(0, 0);
   }
   async function send() {
     setBusy(true); setClientErr("");
@@ -177,7 +264,7 @@ export default function UploadForm({ code }: { code: string }) {
       if (mode === "id") {
         for (const f of await renderId(idFiles[0], idFiles[1], layout, idScale)) fd.append("files", f);
         fd.set("idmode", layout); fd.set("paper", "A4"); fd.set("sides", layout === "duplex" ? "double" : "single");
-      } else for (let i = 0; i < files.length; i++) fd.append("files", isImg(files[i]) ? await render(files[i], edits[i]) : files[i]);
+      } else for (let i = 0; i < files.length; i++) fd.append("files", isImg(files[i]) ? await render(works[i] ?? files[i], edits[i]) : files[i]);
       startTransition(() => action(fd));
     } catch (e) {
       const why = e instanceof Error ? e.message : "";
@@ -228,7 +315,7 @@ export default function UploadForm({ code }: { code: string }) {
         <IdPreview front={idFiles[0]} back={idFiles[1]} layout={layout} k={idScale} />
         <label>Card size (100% = real ID size)<input type="range" min={0.6} max={1.6} step={0.05} value={idScale} onChange={(e) => setIdScale(+e.target.value)} /></label></div>}
       {mode === "docs" && files.map((f, i) => isImg(f)
-        ? <PageEditor key={i} file={f} edit={edits[i]} onEdit={(e) => setEdits(edits.map((x, j) => (j === i ? e : x)))} />
+        ? <ScannedPageEditor key={i} file={f} edit={edits[i]} onEdit={(e) => setEdits(edits.map((x, j) => (j === i ? e : x)))} onWork={(wf) => setWorks(works.map((x, j) => (j === i ? wf : x)))} />
         : <div className="panel" key={i}><b>{f.name}</b><span className="muted">{/\.pdf$/i.test(f.name) ? "PDF files are printed exactly as they are. Editing is not available for PDFs yet." : "Word files are printed as they are. Preview is not available for Word files yet."}</span></div>)}
       {err && <p className="err" role="alert">{err}</p>}
       {working && <p className="muted" role="status">Sending your files... please wait, do not close this page.</p>}
