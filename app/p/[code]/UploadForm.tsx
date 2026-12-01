@@ -451,8 +451,8 @@ export default function UploadForm({ code }: { code: string }) {
   const working = pending || busy;
   return (<>
     <form ref={formRef} onSubmit={toPreview} className="form" style={{ display: step === "form" ? undefined : "none" }}>
-      <label>Your name<input name="name" maxLength={80} required autoComplete="name" /></label>
       <p className="muted" style={{ margin: 0 }}>Step 1 of 3: your name and files</p>
+      <label>Your name<input name="name" maxLength={80} required autoComplete="name" /></label>
       {mode === "auto" || mode === "docs" ? <><label>Add files<input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={check} /></label>
         <span className="muted">PDF, JPG, PNG or Word. Up to 5 files, 20 MB each.</span>
         <button type="button" className="ghost" style={{ justifySelf: "start" }} onClick={() => setMode("id")}>Printing an ID card? Tap here</button></> : <>

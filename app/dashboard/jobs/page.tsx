@@ -26,7 +26,7 @@ export default async function Jobs() {
     {rows.map((j: any) => (<div className="panel" key={j.id}>
       <b>Code {j.pickup_code} · {LABEL[j.status] ?? j.status}</b>
       <span className="muted">{new Date(j.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} · {j.settings.customer_name || "No name"}</span>
-      <span>{j.settings.copies} copies · {j.settings.color === "color" ? "Colour" : "B&W"} · {j.settings.sides === "double" ? "Both sides" : "Single side"} · {j.settings.paper}{j.settings.pages ? ` · pages ${j.settings.pages}` : ""}</span>
+      <span>{j.settings.copies} {Number(j.settings.copies) === 1 ? "copy" : "copies"} · {j.settings.color === "color" ? "Colour" : "B&W"} · {j.settings.sides === "double" ? "Both sides" : "Single side"} · {j.settings.paper}{j.settings.pages ? ` · pages ${j.settings.pages}` : ""}</span>
       {j.settings.id_mode && <span><b>ID card:</b> {j.settings.id_mode === "duplex" ? "front and back on the two sides of one A4 sheet (print double-sided)" : "front and back on the same side of one A4 page"}</span>}
       {j.settings.note && <span className="muted">Note: {j.settings.note}</span>}
       {j.files.map((f: any, i: number) => <a key={i} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>)}
