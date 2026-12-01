@@ -40,7 +40,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
   return (
     <main className="authwrap">
       <form className="authcard" onSubmit={submit} noValidate>
-        <a href="/" className="brand">PrintDesk</a>
+        <a href="/" className="brand">PrintNaka</a>
         <h2>{mode === "login" ? "Log in" : "Start your print shop"}</h2>
         {mode === "signup" && (<label>Business name<input value={business} onChange={(e) => setBusiness(e.target.value)} autoComplete="organization" /></label>)}
         <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
