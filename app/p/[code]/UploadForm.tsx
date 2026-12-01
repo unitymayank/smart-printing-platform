@@ -86,6 +86,39 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
     </div></div>);
 }
 
+// ID mode: auto-scan one side (front or back) of a card photo, with manual Adjust crop.
+function IdSideScanner({ side, file, onWork }: { side: string; file: File; onWork: (f: File) => void }) {
+  const [work, setWorkState] = useState<File>(file);
+  const setWork = (f: File) => { setWorkState(f); onWork(f); };
+  const [corners, setCorners] = useState<Pt[] | null>(null);
+  const [phase, setPhase] = useState<"scanning" | "done" | "failed" | "manual">("scanning");
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const bmp = await loadScaled(file, 1200);
+        const pts = findDocument(bmp);
+        if (!live) return;
+        if (!pts) { setPhase("failed"); return; }
+        setCorners(pts);
+        const big = await loadScaled(file, 2600);
+        const out = warpDocument(big, pts);
+        const f = await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg");
+        if (!live) return;
+        setWork(f); setPhase("done");
+      } catch { if (live) setPhase("failed"); }
+    })();
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
+  if (phase === "manual") return <ScanEditor file={file} corners={corners} onApply={(f) => { setWork(f); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
+  return (<div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
+    <span className="muted">{side}: {phase === "scanning" ? "finding the card..." : phase === "done" && work !== file ? "card found and straightened." : "using the original photo (no card edges found)."}</span>
+    {phase !== "scanning" && <button type="button" className="pill" onClick={() => setPhase("manual")}>Adjust crop</button>}
+    {phase !== "scanning" && work !== file && <button type="button" className="pill" onClick={() => { setWork(file); setPhase("failed"); }}>Use original photo</button>}
+  </div>);
+}
+
 // Wraps PageEditor: auto-detects the document in the photo, crops and straightens
 // it, and offers a manual Adjust crop toggle. All on-device, nothing sent away.
 function ScannedPageEditor({ file, edit, onEdit, onWork }: { file: File; edit: Edit; onEdit: (e: Edit) => void; onWork: (f: File) => void }) {
@@ -235,6 +268,7 @@ export default function UploadForm({ code }: { code: string }) {
   const [layout, setLayout] = useState<IdLayout>("same");
   const [idScale, setIdScale] = useState(1);
   const [idFiles, setIdFiles] = useState<File[]>([]);
+  const [idWorks, setIdWorks] = useState<(File | null)[]>([null, null]);
 
   function check(e: React.ChangeEvent<HTMLInputElement>) {
     const fs = Array.from(e.target.files ?? []);
@@ -247,7 +281,7 @@ export default function UploadForm({ code }: { code: string }) {
       const a = (el.namedItem("idfront") as HTMLInputElement).files?.[0], b = (el.namedItem("idback") as HTMLInputElement).files?.[0];
       if (!a || !b) { setClientErr("Please choose both the front and the back of the ID card."); return; }
       if (a.size > 20 * 1024 * 1024 || b.size > 20 * 1024 * 1024) { setClientErr("One image is bigger than 20 MB."); return; }
-      setIdFiles([a, b]); setStep("preview"); window.scrollTo(0, 0); return;
+      setIdFiles([a, b]); setIdWorks([null, null]); setStep("preview"); window.scrollTo(0, 0); return;
     }
     const fs = Array.from((el.namedItem("files") as HTMLInputElement).files ?? []);
     if (!fs.length) { setClientErr("Please choose at least one file."); return; }
@@ -260,7 +294,7 @@ export default function UploadForm({ code }: { code: string }) {
     try {
       const fd = new FormData(formRef.current!); fd.delete("files"); fd.delete("idfront"); fd.delete("idback");
       if (mode === "id") {
-        for (const f of await renderId(idFiles[0], idFiles[1], layout, idScale)) fd.append("files", f);
+        for (const f of await renderId(idWorks[0] ?? idFiles[0], idWorks[1] ?? idFiles[1], layout, idScale)) fd.append("files", f);
         fd.set("idmode", layout); fd.set("paper", "A4"); fd.set("sides", layout === "duplex" ? "double" : "single");
       } else for (let i = 0; i < files.length; i++) fd.append("files", isImg(files[i]) ? await render(works[i] ?? files[i], edits[i]) : files[i]);
       startTransition(() => action(fd));
@@ -309,8 +343,12 @@ export default function UploadForm({ code }: { code: string }) {
     </form>
     {step === "preview" && (<div className="form">
       <h2 className="h2">Check your pages</h2>
+      {mode === "id" && idFiles.length === 2 && <>
+        <IdSideScanner side="Front photo" file={idFiles[0]} onWork={(f) => setIdWorks([f, idWorks[1]])} />
+        <IdSideScanner side="Back photo" file={idFiles[1]} onWork={(f) => setIdWorks([idWorks[0], f])} />
+      </>}
       {mode === "id" && idFiles.length === 2 && <div className="panel" style={{ alignItems: "center" }}>
-        <IdPreview front={idFiles[0]} back={idFiles[1]} layout={layout} k={idScale} />
+        <IdPreview front={idWorks[0] ?? idFiles[0]} back={idWorks[1] ?? idFiles[1]} layout={layout} k={idScale} />
         <label>Card size (100% = real ID size)<input type="range" min={0.6} max={1.6} step={0.05} value={idScale} onChange={(e) => setIdScale(+e.target.value)} /></label></div>}
       {mode === "docs" && files.map((f, i) => isImg(f)
         ? <ScannedPageEditor key={i} file={f} edit={edits[i]} onEdit={(e) => setEdits(edits.map((x, j) => (j === i ? e : x)))} onWork={(wf) => setWorks(works.map((x, j) => (j === i ? wf : x)))} />
