@@ -13,7 +13,7 @@ function Form() {
     setBusy(true);
     const supabase = supabaseBrowser();
     const { data: email, error } = await supabase.rpc("redeem_invite", { p_token: token, p_password: pw });
-    if (error || !email) { setBusy(false); return setErr(error?.message.includes("invalid") ? "This link has expired or was already used. Ask the admin for a new one." : "Could not set the password. Please try again."); }
+    if (error || !email) { setBusy(false); return setErr(error?.message.includes("invalid") ? "This link has expired or was already used. Ask the admin for a new one." : "Could not set the password. Please try again. (" + (error?.message ?? "no result") + ")"); }
     const r = await supabase.auth.signInWithPassword({ email: email as string, password: pw });
     if (r.error) { setBusy(false); return router.push("/login"); }
     router.push("/dashboard");
