@@ -45,6 +45,10 @@ h1 em{font-style:normal}
 .form .pill,.panel .pill{border:0;cursor:pointer;align-self:flex-start;text-align:center}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}.muted{color:var(--muted);font-size:14px}.mono{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
 .printsheet{max-width:640px;margin:40px auto;text-align:center;font-family:Inter,sans-serif}.printsheet img{width:100%;max-width:520px}
+@page{size:A4;margin:0}
+.sheet{width:210mm;height:297mm;page-break-after:always;display:flex;align-items:center;justify-content:center;background:#fff}
+.sheet img{width:210mm;height:297mm;object-fit:contain}
+@media screen{.sheet{margin:16px auto;border:1px solid #cbd5e1;max-width:100%}.sheet img{max-width:100%;height:auto}}
 @media print{.noprint{display:none}}
 .info-sec{max-width:760px;margin:0 auto;padding:64px 24px;line-height:1.6}.info-sec ol{padding-left:20px}
 .themebtn{position:fixed;right:16px;bottom:16px;z-index:50;border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:9999px;padding:10px 16px;font:inherit;font-size:13px;cursor:pointer;min-height:44px}

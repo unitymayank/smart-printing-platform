@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useRef } from "react";
 import { setJobStatus, deleteJob, type JobState } from "./actions";
-export default function JobControls({ id, options }: { id: string; options: [string, string][] }) {
+export default function JobControls({ id, options, printHref }: { id: string; options: [string, string][]; printHref?: string }) {
   const [st, act, pending] = useActionState<JobState, FormData>(setJobStatus, null);
   const [dst, dact, dpending] = useActionState<JobState, FormData>(deleteJob, null);
   // React form actions do not include the clicked button's name/value in the form data,
@@ -13,6 +13,7 @@ export default function JobControls({ id, options }: { id: string; options: [str
       <input ref={statusRef} type="hidden" name="status" defaultValue="" />
       <input name="note" placeholder="Private note (only you see it)" maxLength={500} />
       <input name="cnote" placeholder="Message to customer (shown on their status page)" maxLength={500} />
+      {printHref && <a className="pill" href={printHref} target="_blank" rel="noreferrer">Print</a>}
       {options.map(([v, t]) => <button key={v} className="pill" disabled={pending} onClick={() => { if (statusRef.current) statusRef.current.value = v; }}>{t}</button>)}
     </form>
     {pending && <span className="muted" role="status">Working...</span>}

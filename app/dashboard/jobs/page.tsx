@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { getOrCreateBusiness } from "@/lib/business";
 import JobControls from "./JobControls";
 const LABEL: Record<string,string> = { submitted:"New", pending_approval:"New", approved:"Approved", rejected:"Rejected", queued:"Waiting to print", printing:"Printing", printed:"Printed", ready_for_pickup:"Ready for pickup", failed:"Failed", printer_offline:"Printer offline", cancelled:"Cancelled" };
-const NEXT: Record<string,[string,string][]> = { submitted:[["queued","Print"],["rejected","Reject"]], pending_approval:[["queued","Print"],["rejected","Reject"]], approved:[["queued","Print"],["rejected","Reject"]], queued:[["printed","Mark printed"],["cancelled","Cancel"]], printing:[["printed","Mark printed"]], printed:[["ready_for_pickup","Ready for pickup"]], failed:[["queued","Retry"],["cancelled","Cancel"]], printer_offline:[["queued","Retry"],["cancelled","Cancel"]] };
+const NEXT: Record<string,[string,string][]> = { submitted:[["rejected","Reject"]], pending_approval:[["rejected","Reject"]], approved:[["rejected","Reject"]], queued:[["printed","Mark printed"],["cancelled","Cancel"]], printing:[["printed","Mark printed"]], printed:[["ready_for_pickup","Ready for pickup"]], failed:[["cancelled","Cancel"]], printer_offline:[["cancelled","Cancel"]] };
+const CAN_PRINT = new Set(["submitted","pending_approval","approved","queued","printing","printed","failed","printer_offline"]);
 export default async function Jobs() {
   const { user, business, supabase } = await getOrCreateBusiness();
   if (!user || !business) redirect("/login");
@@ -27,7 +28,7 @@ export default async function Jobs() {
       {j.settings.id_mode && <span><b>ID card:</b> {j.settings.id_mode === "duplex" ? "front and back on the two sides of one A4 sheet (print double-sided)" : "front and back on the same side of one A4 page"}</span>}
       {j.settings.note && <span className="muted">Note: {j.settings.note}</span>}
       {j.files.map((f: any, i: number) => <a key={i} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>)}
-    <JobControls id={j.id} options={NEXT[j.status] ?? []} />
+    <JobControls id={j.id} options={NEXT[j.status] ?? []} printHref={CAN_PRINT.has(j.status) ? `/dashboard/print/${j.id}` : undefined} />
       {j.owner_note && <span className="muted">Your note: {j.owner_note}</span>}
     </div>))}
   </>);
