@@ -50,7 +50,7 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
   const [pts, setPts] = useState<Pt[]>(corners ?? [{ x: 0.08, y: 0.08 }, { x: 0.92, y: 0.08 }, { x: 0.92, y: 0.92 }, { x: 0.08, y: 0.92 }]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const dragIdx = useRef(-1);
+  const drag = useRef<{ kind: "corner" | "edge" | "all"; i: number; last: Pt } | null>(null);
   useEffect(() => { let live = true; loadScaled(file, 1400).then((i) => { if (live) setImg(i); }).catch(() => {}); return () => { live = false; }; }, [file]);
   useEffect(() => {
     const c = ref.current; if (!c || !img) return;
@@ -58,13 +58,42 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.drawImage(img, 0, 0, c.width, c.height);
     const P = pts.map((p) => ({ x: p.x * c.width, y: p.y * c.height }));
-    ctx.strokeStyle = "#2563eb"; ctx.lineWidth = Math.max(2, c.width / 400);
-    ctx.beginPath(); P.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.stroke();
-    P.forEach((p) => { ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(9, c.width / 60), 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.stroke(); });
+    const u = Math.max(1, c.width / 400);
+    // Dim everything outside the selection so the chosen area stands out as one shape.
+    ctx.save(); ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.beginPath(); ctx.rect(0, 0, c.width, c.height);
+    P.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill("evenodd"); ctx.restore();
+    ctx.beginPath(); P.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath();
+    ctx.lineJoin = "round"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 6 * u; ctx.stroke(); ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 3 * u; ctx.stroke();
+    // Edge handles (drag a side), then corner handles (drag a corner).
+    P.forEach((p, i) => { const q = P[(i + 1) % 4], mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, r = 8 * u;
+      ctx.fillStyle = "#fff"; ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 2 * u; ctx.beginPath(); ctx.rect(mx - r, my - r, 2 * r, 2 * r); ctx.fill(); ctx.stroke(); });
+    P.forEach((p) => { ctx.beginPath(); ctx.arc(p.x, p.y, 13 * u, 0, Math.PI * 2); ctx.fillStyle = "#2563eb"; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 3 * u; ctx.stroke(); });
   }, [img, pts]);
   const loc = (ev: React.PointerEvent<HTMLCanvasElement>) => { const r = ev.currentTarget.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height }; };
-  const down = (ev: React.PointerEvent<HTMLCanvasElement>) => { ev.currentTarget.setPointerCapture(ev.pointerId); const p = loc(ev); let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; bi = i; } }); dragIdx.current = bi; move(ev); };
-  const move = (ev: React.PointerEvent<HTMLCanvasElement>) => { if (dragIdx.current < 0) return; const p = loc(ev); setPts((old) => old.map((q, i) => (i === dragIdx.current ? { x: Math.min(1, Math.max(0, p.x)), y: Math.min(1, Math.max(0, p.y)) } : q))); };
+  const inside = (p: Pt) => { let c = false; for (let i = 0, j = 3; i < 4; j = i++) { const a = pts[i], b = pts[j]; if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+  const clamp = (v: number) => Math.min(1, Math.max(0, v));
+  const down = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    ev.currentTarget.setPointerCapture(ev.pointerId); const p = loc(ev);
+    let ci = 0, cd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < cd) { cd = d; ci = i; } });
+    let ei = 0, ed = Infinity; pts.forEach((q, i) => { const n = pts[(i + 1) % 4], d = Math.hypot((q.x + n.x) / 2 - p.x, (q.y + n.y) / 2 - p.y); if (d < ed) { ed = d; ei = i; } });
+    if (cd < 0.09) drag.current = { kind: "corner", i: ci, last: p };
+    else if (ed < 0.07) drag.current = { kind: "edge", i: ei, last: p };
+    else if (inside(p)) drag.current = { kind: "all", i: 0, last: p };
+    else drag.current = { kind: "corner", i: ci, last: p };
+    move(ev);
+  };
+  const move = (ev: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current; if (!d) return; const p = loc(ev); const dx = p.x - d.last.x, dy = p.y - d.last.y;
+    if (d.kind === "corner") setPts((old) => old.map((q, i) => (i === d.i ? { x: clamp(p.x), y: clamp(p.y) } : q)));
+    else {
+      const idx = d.kind === "edge" ? [d.i, (d.i + 1) % 4] : [0, 1, 2, 3];
+      setPts((old) => { const xs = idx.map((i) => old[i].x + dx), ys = idx.map((i) => old[i].y + dy);
+        const sx = Math.min(0, ...xs) < 0 ? -Math.min(...xs) : Math.max(...xs) > 1 ? 1 - Math.max(...xs) : 0;
+        const sy = Math.min(...ys) < 0 ? -Math.min(...ys) : Math.max(...ys) > 1 ? 1 - Math.max(...ys) : 0;
+        return old.map((q, i) => (idx.includes(i) ? { x: q.x + dx + sx, y: q.y + dy + sy } : q)); });
+    }
+    d.last = p;
+  };
   async function apply() {
     setBusy(true); setErr("");
     try {
@@ -76,9 +105,9 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
   }
   return (<div className="panel" style={{ alignItems: "center" }}>
     <b>{file.name}</b>
-    <canvas ref={ref} width={img?.width ?? 640} height={img?.height ?? 480} onPointerDown={down} onPointerMove={move} onPointerUp={() => (dragIdx.current = -1)}
+    <canvas ref={ref} width={img?.width ?? 640} height={img?.height ?? 480} onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)}
       style={{ width: "100%", maxWidth: 360, border: "1px solid #bbb", background: "#fff", touchAction: "none", cursor: "crosshair" }} />
-    <span className="muted">Drag the four circles onto the corners of the document, then tap Apply crop.</span>
+    <span className="muted">Drag the blue corners to fit the document. Drag a square on a side to move that side, or drag inside the box to move all of it. Then tap Apply crop.</span>
     {err && <span className="err" role="alert">{err}</span>}
     <div className="row">
       <button type="button" className="pill" disabled={busy} onClick={onCancel}>Cancel</button>
