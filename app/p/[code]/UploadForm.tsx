@@ -218,15 +218,26 @@ function blurScore(img: Img): number {
 }
 const BLUR_MIN = 60; // below this, a photo usually looks out of focus
 const warn = { color: "#b45309", fontWeight: 600 } as const;
-function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, img: Img, cy: number, k: number) {
-  const w = W * ID_W * k, h = (w * img.height) / img.width, x = (W - w) / 2, y = cy * H - h / 2;
+function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, img: Img, cx: number, cy: number, k: number) {
+  // Real size: landscape card is 85.6 mm wide; an upright card is 85.6 mm tall.
+  let w: number, h: number;
+  if (img.height > img.width) { h = H * (85.6 / 297) * k; w = (h * img.width) / img.height; }
+  else { w = W * ID_W * k; h = (w * img.height) / img.width; }
+  const x = cx * W - w / 2, y = cy * H - h / 2;
   ctx.drawImage(img, x, y, w, h); ctx.strokeStyle = "#999"; ctx.lineWidth = Math.max(1, W / 1000); ctx.strokeRect(x, y, w, h);
 }
-function drawIdPage(ctx: CanvasRenderingContext2D, W: number, H: number, cards: { img: Img; cy: number }[], k: number) {
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); cards.forEach((c) => drawCard(ctx, W, H, c.img, c.cy, k));
+type IdCard = { img: Img; cx: number; cy: number };
+function drawIdPage(ctx: CanvasRenderingContext2D, W: number, H: number, cards: IdCard[], k: number) {
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); cards.forEach((c) => drawCard(ctx, W, H, c.img, c.cx, c.cy, k));
 }
-function idPages(front: Img, back: Img, layout: IdLayout) {
-  return layout === "same" ? [[{ img: front, cy: 0.27 }, { img: back, cy: 0.6 }]] : [[{ img: front, cy: 0.3 }], [{ img: back, cy: 0.3 }]];
+function idPages(front: Img, back: Img, layout: IdLayout): IdCard[][] {
+  const up = (i: Img) => i.height > i.width;
+  if (layout === "same") {
+    // Upright cards go side by side near the top of the sheet; wide cards stack front over back.
+    if (up(front) && up(back)) return [[{ img: front, cx: 0.27, cy: 0.29 }, { img: back, cx: 0.73, cy: 0.29 }]];
+    return [[{ img: front, cx: 0.5, cy: 0.27 }, { img: back, cx: 0.5, cy: 0.6 }]];
+  }
+  return [[{ img: front, cx: 0.5, cy: 0.3 }], [{ img: back, cx: 0.5, cy: 0.3 }]];
 }
 function IdPreview({ front, back, layout, k }: { front: File; back: File; layout: IdLayout; k: number }) {
   const [imgs, setImgs] = useState<Img[] | null>(null);
@@ -248,7 +259,7 @@ function IdPreview({ front, back, layout, k }: { front: File; back: File; layout
   return (<div className="row" style={{ justifyContent: "center", alignItems: "flex-start" }}>
     {pages.map((_, i) => (<div key={i} style={{ textAlign: "center" }}>
       <canvas ref={(el) => { refs.current[i] = el; }} width={595} height={842} style={{ width: "100%", maxWidth: 260, aspectRatio: "210 / 297", border: "1px solid #bbb", background: "#fff" }} />
-      <div className="muted">{layout === "same" ? "One A4 side: front on top, back below" : i === 0 ? "Sheet, front side: ID front" : "Sheet, back side: ID back"}</div></div>))}
+      <div className="muted">{layout === "same" ? (imgs && imgs[0].height > imgs[0].width && imgs[1].height > imgs[1].width ? "One A4 side: front and back side by side" : "One A4 side: front on top, back below") : i === 0 ? "Sheet, front side: ID front" : "Sheet, back side: ID back"}</div></div>))}
     {notes.map((n, i) => <div key={i} style={{ ...warn, maxWidth: 520, textAlign: "center" }} role="alert">{n}</div>)}
   </div>);
 }
