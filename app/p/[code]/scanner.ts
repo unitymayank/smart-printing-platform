@@ -17,7 +17,7 @@ function toCanvas(img: Img, maxEdge: number): HTMLCanvasElement {
 
 // Find the largest bright region (the paper) and return its 4 corner extremes,
 // normalized. Returns null when nothing document-like is found.
-export function findDocument(img: Img): Pt[] | null {
+export function findDocument(img: Img, idMode = false): Pt[] | null {
   const c = toCanvas(img, 320);
   const w = c.width, h = c.height, n = w * h;
   const ctx = c.getContext("2d", { willReadFrequently: true });
@@ -41,8 +41,9 @@ export function findDocument(img: Img): Pt[] | null {
     const v = wB * wF * (mB - mF) * (mB - mF);
     if (v > maxVar) { maxVar = v; thr = t; }
   }
+  const attempt = (inv: boolean, minF: number, maxF: number): Pt[] | null => {
   const mask = new Uint8Array(n);
-  for (let i = 0; i < n; i++) mask[i] = g[i] > thr ? 1 : 0;
+  for (let i = 0; i < n; i++) mask[i] = (g[i] > thr) !== inv ? 1 : 0;
   // Largest bright connected component (4-neighbour flood fill).
   const lab = new Int32Array(n).fill(-1);
   const stack = new Int32Array(n);
@@ -64,7 +65,7 @@ export function findDocument(img: Img): Pt[] | null {
   }
   if (best < 0) return null;
   const frac = bestSize / n;
-  if (frac < 0.15 || frac > 0.95) return null;
+  if (frac < minF || frac > maxF) return null;
   // Corner extremes of the region.
   let tl = Infinity, tr = -Infinity, br = -Infinity, bl = Infinity;
   let pTl = 0, pTr = 0, pBr = 0, pBl = 0;
@@ -79,6 +80,10 @@ export function findDocument(img: Img): Pt[] | null {
   }
   const toPt = (p: number): Pt => ({ x: (p % w) / w, y: ((p / w) | 0) / h });
   return [toPt(pTl), toPt(pTr), toPt(pBr), toPt(pBl)];
+  };
+  if (!idMode) return attempt(false, 0.15, 0.95);
+  // ID cards: smaller in frame and may be darker or lighter than the surface under them.
+  return attempt(false, 0.04, 0.6) ?? attempt(true, 0.04, 0.6);
 }
 
 // Order corners as top-left, top-right, bottom-right, bottom-left.

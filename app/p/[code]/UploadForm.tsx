@@ -97,7 +97,7 @@ function IdSideScanner({ side, file, onWork }: { side: string; file: File; onWor
     (async () => {
       try {
         const bmp = await loadScaled(file, 1200);
-        const pts = findDocument(bmp);
+        const pts = findDocument(bmp, true);
         if (!live) return;
         if (!pts) { setPhase("failed"); return; }
         setCorners(pts);
