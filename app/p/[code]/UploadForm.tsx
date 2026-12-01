@@ -3,11 +3,12 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { submitJob, type SubmitState } from "./actions";
 
 type Edit = { cx: number; cy: number; zoom: number; rot: number };
+type Img = HTMLImageElement | ImageBitmap;
 const FRESH: Edit = { cx: 0.5, cy: 0.5, zoom: 1, rot: 0 };
 const isImg = (f: File) => /\.(png|jpe?g)$/i.test(f.name);
 const A4 = { w: 2480, h: 3508 }; // 300 dpi, used for the file sent to the shop
 
-function draw(ctx: CanvasRenderingContext2D, W: number, H: number, img: HTMLImageElement, e: Edit) {
+function draw(ctx: CanvasRenderingContext2D, W: number, H: number, img: Img, e: Edit) {
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
   const sideways = e.rot % 180 !== 0;
   const iw = sideways ? img.height : img.width, ih = sideways ? img.width : img.height;
@@ -18,9 +19,9 @@ function draw(ctx: CanvasRenderingContext2D, W: number, H: number, img: HTMLImag
 
 function PageEditor({ file, edit, onEdit }: { file: File; edit: Edit; onEdit: (e: Edit) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [img, setImg] = useState<Img | null>(null);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
-  useEffect(() => { const u = URL.createObjectURL(file); const i = new Image(); i.onload = () => setImg(i); i.src = u; return () => URL.revokeObjectURL(u); }, [file]);
+  useEffect(() => { let live = true; loadScaled(file, 1600).then((i) => { if (live) setImg(i); }).catch(() => {}); return () => { live = false; }; }, [file]);
   useEffect(() => { const c = ref.current; if (c && img) draw(c.getContext("2d")!, c.width, c.height, img, edit); }, [img, edit]);
   const down = (ev: React.PointerEvent<HTMLCanvasElement>) => { ev.currentTarget.setPointerCapture(ev.pointerId); drag.current = { x: ev.clientX, y: ev.clientY, cx: edit.cx, cy: edit.cy }; };
   const move = (ev: React.PointerEvent<HTMLCanvasElement>) => {
@@ -40,10 +41,11 @@ function PageEditor({ file, edit, onEdit }: { file: File; edit: Edit; onEdit: (e
 }
 
 async function render(file: File, e: Edit): Promise<File> {
-  const url = URL.createObjectURL(file);
-  const img = await new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
-  const c = document.createElement("canvas"); c.width = A4.w; c.height = A4.h; draw(c.getContext("2d")!, A4.w, A4.h, img, e); URL.revokeObjectURL(url);
-  const blob: Blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no()), "image/jpeg", 0.92));
+  const img = await loadScaled(file, 3300);
+  const c = document.createElement("canvas"); c.width = A4.w; c.height = A4.h;
+  const ctx = c.getContext("2d"); if (!ctx) throw new Error("canvas-memory");
+  draw(ctx, A4.w, A4.h, img, e);
+  const blob: Blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("encode-fail"))), "image/jpeg", 0.92));
   return new File([blob], file.name.replace(/\.\w+$/, "") + "-a4.jpg", { type: "image/jpeg" });
 }
 
@@ -52,22 +54,37 @@ type IdLayout = "same" | "duplex";
 const ID_W = 0.408; // real ID card width, 85.6 mm on a 210 mm wide page
 function loadImg(f: File): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(f);
-  return new Promise((ok, no) => { const i = new Image(); i.onload = () => { URL.revokeObjectURL(url); ok(i); }; i.onerror = no; i.src = url; });
+  return new Promise((ok, no) => { const i = new Image(); i.onload = () => { URL.revokeObjectURL(url); ok(i); }; i.onerror = () => { URL.revokeObjectURL(url); no(new Error("decode-fail")); }; i.src = url; });
 }
-function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, img: HTMLImageElement, cy: number, k: number) {
+// Big phone photos can exhaust mobile browser memory when drawn at full size.
+// Decode once to read the size, then decode again scaled down to what print needs.
+async function loadScaled(f: File, maxEdge: number): Promise<Img> {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const probe = await createImageBitmap(f, { imageOrientation: "from-image" });
+      const s = Math.min(1, maxEdge / Math.max(probe.width, probe.height));
+      if (s >= 1) return probe;
+      const w = Math.max(1, Math.round(probe.width * s)), h = Math.max(1, Math.round(probe.height * s));
+      probe.close();
+      return await createImageBitmap(f, { imageOrientation: "from-image", resizeWidth: w, resizeHeight: h, resizeQuality: "high" });
+    } catch { /* fall back to a plain image element below */ }
+  }
+  return loadImg(f);
+}
+function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, img: Img, cy: number, k: number) {
   const w = W * ID_W * k, h = (w * img.height) / img.width, x = (W - w) / 2, y = cy * H - h / 2;
   ctx.drawImage(img, x, y, w, h); ctx.strokeStyle = "#999"; ctx.lineWidth = Math.max(1, W / 1000); ctx.strokeRect(x, y, w, h);
 }
-function drawIdPage(ctx: CanvasRenderingContext2D, W: number, H: number, cards: { img: HTMLImageElement; cy: number }[], k: number) {
+function drawIdPage(ctx: CanvasRenderingContext2D, W: number, H: number, cards: { img: Img; cy: number }[], k: number) {
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H); cards.forEach((c) => drawCard(ctx, W, H, c.img, c.cy, k));
 }
-function idPages(front: HTMLImageElement, back: HTMLImageElement, layout: IdLayout) {
+function idPages(front: Img, back: Img, layout: IdLayout) {
   return layout === "same" ? [[{ img: front, cy: 0.27 }, { img: back, cy: 0.6 }]] : [[{ img: front, cy: 0.3 }], [{ img: back, cy: 0.3 }]];
 }
 function IdPreview({ front, back, layout, k }: { front: File; back: File; layout: IdLayout; k: number }) {
-  const [imgs, setImgs] = useState<HTMLImageElement[] | null>(null);
+  const [imgs, setImgs] = useState<Img[] | null>(null);
   const refs = useRef<(HTMLCanvasElement | null)[]>([]);
-  useEffect(() => { Promise.all([loadImg(front), loadImg(back)]).then(setImgs).catch(() => setImgs(null)); }, [front, back]);
+  useEffect(() => { Promise.all([loadScaled(front, 2000), loadScaled(back, 2000)]).then(setImgs).catch(() => setImgs(null)); }, [front, back]);
   const pages = imgs ? idPages(imgs[0], imgs[1], layout) : [];
   useEffect(() => { pages.forEach((cards, i) => { const c = refs.current[i]; if (c) drawIdPage(c.getContext("2d")!, c.width, c.height, cards, k); }); });
   return (<div className="row" style={{ justifyContent: "center", alignItems: "flex-start" }}>
@@ -77,11 +94,13 @@ function IdPreview({ front, back, layout, k }: { front: File; back: File; layout
   </div>);
 }
 async function renderId(front: File, back: File, layout: IdLayout, k: number): Promise<File[]> {
-  const [f, b] = await Promise.all([loadImg(front), loadImg(back)]);
+  const [f, b] = await Promise.all([loadScaled(front, 2000), loadScaled(back, 2000)]);
   const out: File[] = [];
   for (const [i, cards] of idPages(f, b, layout).entries()) {
-    const c = document.createElement("canvas"); c.width = A4.w; c.height = A4.h; drawIdPage(c.getContext("2d")!, A4.w, A4.h, cards, k);
-    const blob: Blob = await new Promise((ok, no) => c.toBlob((x) => (x ? ok(x) : no()), "image/jpeg", 0.92));
+    const c = document.createElement("canvas"); c.width = A4.w; c.height = A4.h;
+    const ctx = c.getContext("2d"); if (!ctx) throw new Error("canvas-memory");
+    drawIdPage(ctx, A4.w, A4.h, cards, k);
+    const blob: Blob = await new Promise((ok, no) => c.toBlob((x) => (x ? ok(x) : no(new Error("encode-fail"))), "image/jpeg", 0.92));
     out.push(new File([blob], `id-card-${layout}-${i + 1}.jpg`, { type: "image/jpeg" }));
   }
   return out;
@@ -105,7 +124,7 @@ export default function UploadForm({ code }: { code: string }) {
     setClientErr(fs.length > 5 ? "Please choose 5 files or fewer." : fs.some((f) => f.size > 20 * 1024 * 1024) ? "One file is bigger than 20 MB." : "");
   }
   function toPreview(ev: React.FormEvent) {
-    ev.preventDefault(); if (clientErr) return;
+    ev.preventDefault(); setClientErr("");
     const el = formRef.current!.elements;
     if (mode === "id") {
       const a = (el.namedItem("idfront") as HTMLInputElement).files?.[0], b = (el.namedItem("idback") as HTMLInputElement).files?.[0];
@@ -115,6 +134,8 @@ export default function UploadForm({ code }: { code: string }) {
     }
     const fs = Array.from((el.namedItem("files") as HTMLInputElement).files ?? []);
     if (!fs.length) { setClientErr("Please choose at least one file."); return; }
+    if (fs.length > 5) { setClientErr("Please choose 5 files or fewer."); return; }
+    if (fs.some((f) => f.size > 20 * 1024 * 1024)) { setClientErr("One file is bigger than 20 MB."); return; }
     setFiles(fs); setEdits(fs.map(() => ({ ...FRESH }))); setStep("preview"); window.scrollTo(0, 0);
   }
   async function send() {
@@ -126,7 +147,14 @@ export default function UploadForm({ code }: { code: string }) {
         fd.set("idmode", layout); fd.set("paper", "A4"); fd.set("sides", layout === "duplex" ? "double" : "single");
       } else for (let i = 0; i < files.length; i++) fd.append("files", isImg(files[i]) ? await render(files[i], edits[i]) : files[i]);
       startTransition(() => action(fd));
-    } catch { setClientErr("Could not prepare your pages. Please go back and try again."); }
+    } catch (e) {
+      const why = e instanceof Error ? e.message : "";
+      setClientErr(why === "decode-fail"
+        ? "One of the photos would not load. Please try a different photo (JPG works best)."
+        : why === "canvas-memory" || why === "encode-fail"
+        ? "Your phone ran out of memory while making the page. Please try smaller or fewer photos."
+        : "Could not prepare your pages. Please go back and try again.");
+    }
     setBusy(false);
   }
   const err = clientErr || state?.error;
@@ -167,7 +195,7 @@ export default function UploadForm({ code }: { code: string }) {
       {err && <p className="err" role="alert">{err}</p>}
       {working && <p className="muted" role="status">Sending your files... please wait, do not close this page.</p>}
       <div className="row">
-        <button type="button" className="pill" disabled={working} onClick={() => setStep("form")}>Back</button>
+        <button type="button" className="pill" disabled={working} onClick={() => { setClientErr(""); setStep("form"); }}>Back</button>
         <button type="button" className="pill" disabled={working} onClick={send}>{working ? "Sending..." : "Send to shop"}</button>
       </div>
     </div>)}
