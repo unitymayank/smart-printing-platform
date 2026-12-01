@@ -354,14 +354,14 @@ export default function UploadForm({ code }: { code: string }) {
     {step === "preview" && (<div className="form">
       <h2 className="h2">Check your pages</h2>
       {mode === "id" && idFiles.length === 2 && <>
-        <IdSideScanner side="Front photo" file={idFiles[0]} onWork={(f) => setIdWorks([f, idWorks[1]])} />
-        <IdSideScanner side="Back photo" file={idFiles[1]} onWork={(f) => setIdWorks([idWorks[0], f])} />
+        <IdSideScanner side="Front photo" file={idFiles[0]} onWork={(f) => setIdWorks((w) => [f, w[1]])} />
+        <IdSideScanner side="Back photo" file={idFiles[1]} onWork={(f) => setIdWorks((w) => [w[0], f])} />
       </>}
       {mode === "id" && idFiles.length === 2 && <div className="panel" style={{ alignItems: "center" }}>
         <IdPreview front={idWorks[0] ?? idFiles[0]} back={idWorks[1] ?? idFiles[1]} layout={layout} k={idScale} />
         <label>Card size (100% = real ID size)<input type="range" min={0.6} max={1.6} step={0.05} value={idScale} onChange={(e) => setIdScale(+e.target.value)} /></label></div>}
       {mode === "docs" && files.map((f, i) => isImg(f)
-        ? <ScannedPageEditor key={i} file={f} edit={edits[i]} onEdit={(e) => setEdits(edits.map((x, j) => (j === i ? e : x)))} onWork={(wf) => setWorks(works.map((x, j) => (j === i ? wf : x)))} />
+        ? <ScannedPageEditor key={i} file={f} edit={edits[i]} onEdit={(e) => setEdits((es) => es.map((x, j) => (j === i ? e : x)))} onWork={(wf) => setWorks((ws) => ws.map((x, j) => (j === i ? wf : x)))} />
         : <div className="panel" key={i}><b>{f.name}</b><span className="muted">{/\.pdf$/i.test(f.name) ? "PDF files are printed exactly as they are. Editing is not available for PDFs yet." : "Word files are printed as they are. Preview is not available for Word files yet."}</span></div>)}
       {err && <p className="err" role="alert">{err}</p>}
       {working && <p className="muted" role="status">Sending your files... please wait, do not close this page.</p>}
