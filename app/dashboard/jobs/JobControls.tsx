@@ -11,7 +11,8 @@ export default function JobControls({ id, options }: { id: string; options: [str
     <form action={act} className="row">
       <input type="hidden" name="id" value={id} />
       <input ref={statusRef} type="hidden" name="status" defaultValue="" />
-      <input name="note" placeholder="Note to customer (optional)" maxLength={500} />
+      <input name="note" placeholder="Private note (only you see it)" maxLength={500} />
+      <input name="cnote" placeholder="Message to customer (shown on their status page)" maxLength={500} />
       {options.map(([v, t]) => <button key={v} className="pill" disabled={pending} onClick={() => { if (statusRef.current) statusRef.current.value = v; }}>{t}</button>)}
     </form>
     {pending && <span className="muted" role="status">Working...</span>}

@@ -20,8 +20,9 @@ function draw(ctx: CanvasRenderingContext2D, W: number, H: number, img: Img, e: 
 function PageEditor({ file, edit, onEdit }: { file: File; edit: Edit; onEdit: (e: Edit) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [img, setImg] = useState<Img | null>(null);
+  const [blurry, setBlurry] = useState(false);
   const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
-  useEffect(() => { let live = true; loadScaled(file, 1600).then((i) => { if (live) setImg(i); }).catch(() => {}); return () => { live = false; }; }, [file]);
+  useEffect(() => { let live = true; loadScaled(file, 1600).then((i) => { if (live) { setImg(i); setBlurry(blurScore(i) < BLUR_MIN); } }).catch(() => {}); return () => { live = false; }; }, [file]);
   useEffect(() => { const c = ref.current; if (c && img) draw(c.getContext("2d")!, c.width, c.height, img, edit); }, [img, edit]);
   const down = (ev: React.PointerEvent<HTMLCanvasElement>) => { ev.currentTarget.setPointerCapture(ev.pointerId); drag.current = { x: ev.clientX, y: ev.clientY, cx: edit.cx, cy: edit.cy }; };
   const move = (ev: React.PointerEvent<HTMLCanvasElement>) => {
@@ -32,6 +33,7 @@ function PageEditor({ file, edit, onEdit }: { file: File; edit: Edit; onEdit: (e
     <b>{file.name}</b>
     <canvas ref={ref} width={595} height={842} onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}
       style={{ width: "100%", maxWidth: 360, aspectRatio: "210 / 297", border: "1px solid #bbb", background: "#fff", touchAction: "none", cursor: "grab" }} />
+    {blurry && <span style={warn} role="alert">This photo looks blurry. You can still send it, but check that the text is easy to read.</span>}
     <span className="muted">A4 page. Drag the picture to move it. Anything outside the page is cut off (that is your crop).</span>
     <label>Size<input type="range" min={0.2} max={3} step={0.02} value={edit.zoom} onChange={(e) => onEdit({ ...edit, zoom: +e.target.value })} /></label>
     <div className="row">
@@ -71,6 +73,24 @@ async function loadScaled(f: File, maxEdge: number): Promise<Img> {
   }
   return loadImg(f);
 }
+// Blur check: variance of the Laplacian on a small grayscale copy. Low variance = out of focus.
+function blurScore(img: Img): number {
+  const w = 192, h = Math.max(1, Math.round((w * img.height) / img.width));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d", { willReadFrequently: true }); if (!ctx) return Infinity;
+  ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  let sum = 0, sum2 = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const lap = 4 * g[y * w + x] - g[y * w + x - 1] - g[y * w + x + 1] - g[(y - 1) * w + x] - g[(y + 1) * w + x];
+    sum += lap; sum2 += lap * lap; n++;
+  }
+  const mean = sum / n; return sum2 / n - mean * mean;
+}
+const BLUR_MIN = 60; // below this, a photo usually looks out of focus
+const warn = { color: "#b45309", fontWeight: 600 } as const;
 function drawCard(ctx: CanvasRenderingContext2D, W: number, H: number, img: Img, cy: number, k: number) {
   const w = W * ID_W * k, h = (w * img.height) / img.width, x = (W - w) / 2, y = cy * H - h / 2;
   ctx.drawImage(img, x, y, w, h); ctx.strokeStyle = "#999"; ctx.lineWidth = Math.max(1, W / 1000); ctx.strokeRect(x, y, w, h);
@@ -83,14 +103,26 @@ function idPages(front: Img, back: Img, layout: IdLayout) {
 }
 function IdPreview({ front, back, layout, k }: { front: File; back: File; layout: IdLayout; k: number }) {
   const [imgs, setImgs] = useState<Img[] | null>(null);
+  const [notes, setNotes] = useState<string[]>([]);
   const refs = useRef<(HTMLCanvasElement | null)[]>([]);
-  useEffect(() => { Promise.all([loadScaled(front, 2000), loadScaled(back, 2000)]).then(setImgs).catch(() => setImgs(null)); }, [front, back]);
+  useEffect(() => { Promise.all([loadScaled(front, 2000), loadScaled(back, 2000)]).then((ii) => {
+    setImgs(ii);
+    const out: string[] = [];
+    ii.forEach((im, i) => {
+      const side = i === 0 ? "Front photo" : "Back photo";
+      if (blurScore(im) < BLUR_MIN) out.push(`${side} looks blurry. You can still send it, but check that the text is easy to read.`);
+      const r = im.width / im.height; // a real ID card is about 1.6 (or 0.63 upright)
+      if (!((r > 1.2 && r < 2.0) || (r > 0.5 && r < 0.85))) out.push(`${side} does not have the usual ID card shape. Check the preview below; you can still send it.`);
+    });
+    setNotes(out);
+  }).catch(() => setImgs(null)); }, [front, back]);
   const pages = imgs ? idPages(imgs[0], imgs[1], layout) : [];
   useEffect(() => { pages.forEach((cards, i) => { const c = refs.current[i]; if (c) drawIdPage(c.getContext("2d")!, c.width, c.height, cards, k); }); });
   return (<div className="row" style={{ justifyContent: "center", alignItems: "flex-start" }}>
     {pages.map((_, i) => (<div key={i} style={{ textAlign: "center" }}>
       <canvas ref={(el) => { refs.current[i] = el; }} width={595} height={842} style={{ width: "100%", maxWidth: 260, aspectRatio: "210 / 297", border: "1px solid #bbb", background: "#fff" }} />
       <div className="muted">{layout === "same" ? "One A4 side: front on top, back below" : i === 0 ? "Sheet, front side: ID front" : "Sheet, back side: ID back"}</div></div>))}
+    {notes.map((n, i) => <div key={i} style={{ ...warn, maxWidth: 520, textAlign: "center" }} role="alert">{n}</div>)}
   </div>);
 }
 async function renderId(front: File, back: File, layout: IdLayout, k: number): Promise<File[]> {

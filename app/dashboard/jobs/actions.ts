@@ -7,12 +7,13 @@ export async function setJobStatus(_p: JobState, formData: FormData): Promise<Jo
   const id = String(formData.get("id") ?? "");
   const status = String(formData.get("status") ?? "");
   const note = String(formData.get("note") ?? "").slice(0, 500) || null;
+  const cnote = String(formData.get("cnote") ?? "").slice(0, 500) || null;
   if (!/^[0-9a-f-]{36}$/.test(id) || !ALLOWED.includes(status)) return { msg: "Unknown action." };
   const supabase = await supabaseServer();
-  const { error } = await supabase.rpc("owner_set_job_status", { p_job: id, p_status: status, p_note: note });
+  const { error } = await supabase.rpc("owner_set_job_status", { p_job: id, p_status: status, p_note: note, p_customer_note: cnote });
   if (error) return { msg: "Could not update: " + error.message };
   revalidatePath("/dashboard/jobs");
-  return { ok: true, msg: "Done." };
+  return { ok: true, msg: "Done, request is now: " + status };
 }
 
 export async function deleteJob(_p: JobState, formData: FormData): Promise<JobState> {
