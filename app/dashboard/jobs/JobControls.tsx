@@ -1,14 +1,18 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, useRef } from "react";
 import { setJobStatus, deleteJob, type JobState } from "./actions";
 export default function JobControls({ id, options }: { id: string; options: [string, string][] }) {
   const [st, act, pending] = useActionState<JobState, FormData>(setJobStatus, null);
   const [dst, dact, dpending] = useActionState<JobState, FormData>(deleteJob, null);
+  // React form actions do not include the clicked button's name/value in the form data,
+  // so the chosen status goes into an uncontrolled hidden input just before submit.
+  const statusRef = useRef<HTMLInputElement>(null);
   return (<>
     <form action={act} className="row">
       <input type="hidden" name="id" value={id} />
+      <input ref={statusRef} type="hidden" name="status" defaultValue="" />
       <input name="note" placeholder="Note to customer (optional)" maxLength={500} />
-      {options.map(([v, t]) => <button key={v} name="status" value={v} className="pill" disabled={pending}>{t}</button>)}
+      {options.map(([v, t]) => <button key={v} className="pill" disabled={pending} onClick={() => { if (statusRef.current) statusRef.current.value = v; }}>{t}</button>)}
     </form>
     {pending && <span className="muted" role="status">Working...</span>}
     {st?.msg && <span className={st.ok ? "muted" : "err"} role="alert">{st.msg}</span>}
