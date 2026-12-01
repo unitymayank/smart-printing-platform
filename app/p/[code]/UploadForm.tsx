@@ -179,6 +179,22 @@ async function render(file: File, e: Edit): Promise<File> {
 }
 
 
+// Guess whether a photo shows an ID-size card (about 1.59 wide to tall) or a page (A4 is 1.41).
+async function looksLikeCard(f: File): Promise<boolean> {
+  try {
+    const bmp = await loadScaled(f, 800);
+    const q = findDocument(bmp) ?? findDocument(bmp, true);
+    let r = bmp.width / bmp.height;
+    if (q) {
+      const d = (a: Pt, b: Pt) => Math.hypot((a.x - b.x) * bmp.width, (a.y - b.y) * bmp.height);
+      const w = (d(q[0], q[1]) + d(q[3], q[2])) / 2, h = (d(q[0], q[3]) + d(q[1], q[2])) / 2;
+      if (w > 0 && h > 0) r = w / h;
+    }
+    if (r < 1) r = 1 / r;
+    return r >= 1.48 && r <= 1.75;
+  } catch { return false; }
+}
+
 type IdLayout = "same" | "duplex";
 const ID_W = 0.408; // real ID card width, 85.6 mm on a 210 mm wide page
 function loadImg(f: File): Promise<HTMLImageElement> {
@@ -286,7 +302,9 @@ export default function UploadForm({ code }: { code: string }) {
   const [edits, setEdits] = useState<Edit[]>([]);
   const [clientErr, setClientErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"docs" | "id">("docs");
+  const [mode, setMode] = useState<"auto" | "docs" | "id">("auto");
+  const [picked, setPicked] = useState(false);
+  const [guessNote, setGuessNote] = useState("");
   const [layout, setLayout] = useState<IdLayout>("same");
   const [idScale, setIdScale] = useState(1);
   const [idFiles, setIdFiles] = useState<File[]>([]);
@@ -296,9 +314,28 @@ export default function UploadForm({ code }: { code: string }) {
     const fs = Array.from(e.target.files ?? []);
     setClientErr(fs.length > 5 ? "Please choose 5 files or fewer." : fs.some((f) => f.size > 20 * 1024 * 1024) ? "One file is bigger than 20 MB." : "");
   }
-  function toPreview(ev: React.FormEvent) {
-    ev.preventDefault(); setClientErr("");
+  async function toPreview(ev: React.FormEvent) {
+    ev.preventDefault(); setClientErr(""); setPicked(false); setGuessNote("");
     const el = formRef.current!.elements;
+    if (mode === "auto") {
+      const fs = Array.from((el.namedItem("files") as HTMLInputElement).files ?? []);
+      if (!fs.length) { setClientErr("Please choose at least one file."); return; }
+      if (fs.length > 5) { setClientErr("Please choose 5 files or fewer."); return; }
+      if (fs.some((f) => f.size > 20 * 1024 * 1024)) { setClientErr("One file is bigger than 20 MB."); return; }
+      setBusy(true);
+      const imgs = fs.filter(isImg);
+      const flags = await Promise.all(imgs.map(looksLikeCard));
+      setBusy(false);
+      setPicked(true);
+      if (fs.length === 2 && imgs.length === 2 && flags[0] && flags[1]) {
+        setMode("id"); setIdFiles([fs[0], fs[1]]); setIdWorks([null, null]);
+        setGuessNote("These look like the front and back of an ID card, so they are laid out as an ID card.");
+      } else {
+        setMode("docs"); setFiles(fs); setWorks(fs.map(() => null)); setEdits(fs.map(() => ({ ...FRESH })));
+        setGuessNote(fs.length === 1 && flags[0] ? "This looks like an ID card. If so, switch to ID card and add the back photo too." : "These are treated as documents.");
+      }
+      setStep("preview"); window.scrollTo(0, 0); return;
+    }
     if (mode === "id") {
       const a = (el.namedItem("idfront") as HTMLInputElement).files?.[0], b = (el.namedItem("idback") as HTMLInputElement).files?.[0];
       if (!a || !b) { setClientErr("Please choose both the front and the back of the ID card."); return; }
@@ -310,6 +347,14 @@ export default function UploadForm({ code }: { code: string }) {
     if (fs.length > 5) { setClientErr("Please choose 5 files or fewer."); return; }
     if (fs.some((f) => f.size > 20 * 1024 * 1024)) { setClientErr("One file is bigger than 20 MB."); return; }
     setFiles(fs); setWorks(fs.map(() => null)); setEdits(fs.map(() => ({ ...FRESH }))); setStep("preview"); window.scrollTo(0, 0);
+  }
+  function switchToId() {
+    const imgs = files.filter(isImg);
+    if (imgs.length >= 2) { setIdFiles([imgs[0], imgs[1]]); setIdWorks([null, null]); setMode("id"); setGuessNote("Switched to ID card: the first two photos are front and back."); }
+    else { setMode("id"); setStep("form"); setClientErr("For an ID card, choose the front and the back photo."); }
+  }
+  function switchToDocs() {
+    setFiles(idFiles); setWorks(idFiles.map(() => null)); setEdits(idFiles.map(() => ({ ...FRESH }))); setMode("docs"); setGuessNote("Switched to Documents.");
   }
   async function send() {
     setBusy(true); setClientErr("");
@@ -336,6 +381,10 @@ export default function UploadForm({ code }: { code: string }) {
     <form ref={formRef} onSubmit={toPreview} className="form" style={{ display: step === "form" ? undefined : "none" }}>
       <label>Your name (optional)<input name="name" maxLength={80} /></label>
       <div className="modetoggle" role="radiogroup" aria-label="What are you printing?">
+        <button type="button" role="radio" aria-checked={mode === "auto"} className={"modecard" + (mode === "auto" ? " sel" : "")} onClick={() => setMode("auto")}>
+          <strong>Auto</strong>
+          <span className="muted">We work out if it is an ID card or a document</span>
+        </button>
         <button type="button" role="radio" aria-checked={mode === "docs"} className={"modecard" + (mode === "docs" ? " sel" : "")} onClick={() => setMode("docs")}>
           <strong>Documents</strong>
           <span className="muted">PDF, photos or Word files, up to 5 at once</span>
@@ -345,7 +394,7 @@ export default function UploadForm({ code }: { code: string }) {
           <span className="muted">Aadhaar, PAN or any ID, front and back</span>
         </button>
       </div>
-      {mode === "docs" ? <label>Files (PDF, JPG, PNG or DOCX, up to 5 files, 20 MB each)
+      {mode === "auto" || mode === "docs" ? <label>Files (PDF, JPG, PNG or DOCX, up to 5 files, 20 MB each)
         <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={check} /></label> : <>
         <label>ID front (photo or scan, JPG or PNG)<input type="file" name="idfront" accept=".png,.jpg,.jpeg" /></label>
         <label>ID back (photo or scan, JPG or PNG)<input type="file" name="idback" accept=".png,.jpg,.jpeg" /></label>
@@ -365,6 +414,9 @@ export default function UploadForm({ code }: { code: string }) {
     </form>
     {step === "preview" && (<div className="form">
       <h2 className="h2">Check your pages</h2>
+      {guessNote && <p className="muted" style={{ textAlign: "center" }} role="status">{guessNote}</p>}
+      {mode === "docs" && <div className="row" style={{ justifyContent: "center" }}><button type="button" className="pill" onClick={switchToId}>Not right? Switch to ID card</button></div>}
+      {mode === "id" && <div className="row" style={{ justifyContent: "center" }}><button type="button" className="pill" onClick={switchToDocs}>Not right? Switch to Documents</button></div>}
       {mode === "id" && idFiles.length === 2 && <>
         <IdSideScanner side="Front photo" file={idFiles[0]} onWork={(f) => setIdWorks((w) => [f, w[1]])} />
         <IdSideScanner side="Back photo" file={idFiles[1]} onWork={(f) => setIdWorks((w) => [w[0], f])} />
@@ -378,7 +430,7 @@ export default function UploadForm({ code }: { code: string }) {
       {err && <p className="err" role="alert">{err}</p>}
       {working && <p className="muted" role="status">Sending your files... please wait, do not close this page.</p>}
       <div className="row">
-        <button type="button" className="pill" disabled={working} onClick={() => { setClientErr(""); setStep("form"); }}>Back</button>
+        <button type="button" className="pill" disabled={working} onClick={() => { setClientErr(""); if (picked) setMode("auto"); setStep("form"); }}>Back</button>
         <button type="button" className="pill" disabled={working} onClick={send}>{working ? "Sending..." : "Send to shop"}</button>
       </div>
     </div>)}
