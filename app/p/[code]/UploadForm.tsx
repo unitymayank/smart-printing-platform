@@ -451,7 +451,7 @@ export default function UploadForm({ code }: { code: string }) {
   const working = pending || busy;
   return (<>
     <form ref={formRef} onSubmit={toPreview} className="form" style={{ display: step === "form" ? undefined : "none" }}>
-      <label>Your name (optional)<input name="name" maxLength={80} /></label>
+      <label>Your name<input name="name" maxLength={80} required autoComplete="name" /></label>
       <div className="modetoggle" role="radiogroup" aria-label="What are you printing?">
         <button type="button" role="radio" aria-checked={mode === "auto"} className={"modecard" + (mode === "auto" ? " sel" : "")} onClick={() => setMode("auto")}>
           <strong>Auto</strong>

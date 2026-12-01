@@ -5,11 +5,12 @@ import { createHash, randomBytes } from "crypto";
 import { ALLOWED, MAX_BYTES, MAX_FILES, sniffOk } from "@/lib/upload";
 
 export type SubmitState = { error?: string } | null;
-const MSG: Record<string,string> = { nofile:"Please choose at least one file.", toomany:"Please send 5 files or fewer.", type:"One file is not a supported type. Use PDF, JPG, PNG or DOCX.", size:"One file is too big. The limit is 20 MB per file.", shop:"This shop is not accepting requests right now.", upload:"Your file could not be uploaded. Please try again." };
+const MSG: Record<string,string> = { name:"Please enter your name so the shop can call you.", nofile:"Please choose at least one file.", toomany:"Please send 5 files or fewer.", type:"One file is not a supported type. Use PDF, JPG, PNG or DOCX.", size:"One file is too big. The limit is 20 MB per file.", shop:"This shop is not accepting requests right now.", upload:"Your file could not be uploaded. Please try again." };
 export async function submitJob(code: string, _prev: SubmitState, formData: FormData): Promise<SubmitState> {
   if (!/^[a-z0-9]{4,16}$/i.test(code)) redirect("/");
   const back = (e: string) => ({ error: MSG[e] ?? "Something went wrong. Please try again." });
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (String(formData.get("name") ?? "").trim().length < 1) return back("name");
   if (files.length < 1) return back("nofile");
   if (files.length > MAX_FILES) return back("toomany");
   const meta: { name: string; ext: string; mime: string; size: number }[] = [];
