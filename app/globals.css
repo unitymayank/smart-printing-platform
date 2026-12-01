@@ -30,7 +30,7 @@ h1 em{font-style:normal}
 .authcard .pill{border:0;cursor:pointer;text-align:center;padding:14px 24px}
 .authcard .pill:disabled{opacity:.6}
 .err{color:#b91c1c;margin:0;font-size:14px}.info{color:var(--muted);margin:0;font-size:14px}.alt{font-size:14px;color:var(--muted);margin:0}
-.alt a{color:var(--ink)}
+.alt a{color:var(--ink)}.alt a.pill{color:#fff;display:block;text-align:center;margin:12px 0 10px;padding:14px 24px}html[data-theme=dark] .alt a.pill{color:#0b1220}
 .dash{min-height:100vh;background:#f4f7fb}
 .dashbar{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;background:#fff;border-bottom:1px solid #e2e8f0;flex-wrap:wrap;gap:8px}
 .dashbar nav{display:flex;gap:16px;align-items:center;font-size:14px;font-weight:500}.dashbar nav a{color:var(--ink);text-decoration:none;min-height:44px;display:flex;align-items:center}
