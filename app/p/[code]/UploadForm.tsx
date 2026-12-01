@@ -235,7 +235,7 @@ function idPages(front: Img, back: Img, layout: IdLayout): IdCard[][] {
   if (layout === "same") {
     // Upright cards go side by side near the top of the sheet; wide cards stack front over back.
     if (up(front) && up(back)) return [[{ img: front, cx: 0.27, cy: 0.29 }, { img: back, cx: 0.73, cy: 0.29 }]];
-    return [[{ img: front, cx: 0.5, cy: 0.27 }, { img: back, cx: 0.5, cy: 0.6 }]];
+    return [[{ img: front, cx: 0.5, cy: 0.27 }, { img: back, cx: 0.5, cy: 0.67 }]];
   }
   return [[{ img: front, cx: 0.5, cy: 0.3 }], [{ img: back, cx: 0.5, cy: 0.3 }]];
 }
