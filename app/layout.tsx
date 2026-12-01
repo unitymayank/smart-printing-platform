@@ -1,6 +1,6 @@
 import "./globals.css";
 import ThemeToggle from "./ThemeToggle";
-export const metadata = { title: "PrintNaka", description: "QR-based smart printing for print shops", verification: { google: "6cepXSqpllOPCHLssOrDnk2HhakXzQ5p376E-qtuLy4" } };
+export const metadata = { title: "Mchhapo", description: "QR-based smart printing for print shops", verification: { google: "6cepXSqpllOPCHLssOrDnk2HhakXzQ5p376E-qtuLy4" } };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (<html lang="en" suppressHydrationWarning><head>
     <link rel="preconnect" href="https://fonts.googleapis.com" />

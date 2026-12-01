@@ -5,7 +5,7 @@ export default function Home() {
     <>
     <main className="hero">
       <nav className="nav">
-        <div className="brand">PrintNaka</div>
+        <div className="brand">Mchhapo</div>
         <div className="links"><a href="#how">How it works</a><a href="#shops">For shops</a><a href="#faq">FAQ</a><a href="/login">Login</a></div>
         <div className="right"><a className="pill" href="/signup">Start your print shop</a></div>
       </nav>
