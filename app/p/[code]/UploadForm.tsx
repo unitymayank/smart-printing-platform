@@ -1,7 +1,7 @@
 "use client";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { submitJob, type SubmitState } from "./actions";
-import { findDocument, warpDocument, canvasToJpegFile, type Pt } from "./scanner";
+import { enhanceCanvas, findDocument, warpDocument, canvasToJpegFile, type Pt } from "./scanner";
 
 type Edit = { cx: number; cy: number; zoom: number; rot: number };
 type Img = HTMLImageElement | ImageBitmap;
@@ -121,9 +121,18 @@ function IdSideScanner({ side, file, onWork }: { side: string; file: File; onWor
 
 // Wraps PageEditor: auto-detects the document in the photo, crops and straightens
 // it, and offers a manual Adjust crop toggle. All on-device, nothing sent away.
+async function enhanceFile(f: File): Promise<File> {
+  const img = await loadScaled(f, 3300);
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+  c.getContext("2d")?.drawImage(img, 0, 0);
+  return canvasToJpegFile(enhanceCanvas(c), f.name.replace(/\.\w+$/, "") + "-clear.jpg");
+}
+
 function ScannedPageEditor({ file, edit, onEdit, onWork }: { file: File; edit: Edit; onEdit: (e: Edit) => void; onWork: (f: File) => void }) {
   const [work, setWorkState] = useState<File>(file);
   const setWork = (f: File) => { setWorkState(f); onWork(f); };
+  const [base, setBase] = useState<File | null>(null);
+  const [enh, setEnh] = useState(true);
   const [corners, setCorners] = useState<Pt[] | null>(null);
   const [phase, setPhase] = useState<"scanning" | "done" | "failed" | "manual">("scanning");
   useEffect(() => {
@@ -139,22 +148,23 @@ function ScannedPageEditor({ file, edit, onEdit, onWork }: { file: File; edit: E
         const out = warpDocument(big, pts);
         const f = await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg");
         if (!live) return;
-        setWork(f); onEdit({ ...FRESH }); setPhase("done");
+        setBase(f); setWork(await enhanceFile(f)); onEdit({ ...FRESH }); setPhase("done");
       } catch { if (live) setPhase("failed"); }
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
-  if (phase === "manual") return <ScanEditor file={file} corners={corners} onApply={(f) => { setWork(f); onEdit({ ...FRESH }); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
+  if (phase === "manual") return <ScanEditor file={file} corners={corners} onApply={async (f) => { setBase(f); setEnh(true); setWork(await enhanceFile(f)); onEdit({ ...FRESH }); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
   return (<div style={{ display: "contents" }}>
     {phase === "scanning" && <div className="panel" style={{ alignItems: "center" }}><b>{file.name}</b><span className="muted" role="status">Finding the document in your photo... the first scan can take a few seconds.</span></div>}
     {phase !== "scanning" && <>
-      {phase === "done" && work !== file && <span className="muted" style={{ textAlign: "center" }}>Document found and straightened automatically.</span>}
+      {phase === "done" && work !== file && <span className="muted" style={{ textAlign: "center" }}>Document found and straightened automatically. Text is made clearer like a scanner app.</span>}
       {phase === "failed" && <span className="muted" style={{ textAlign: "center" }}>Could not find the document edges on its own, so it is using your original photo. Tap Adjust crop to crop it yourself.</span>}
       <PageEditor file={work} edit={edit} onEdit={onEdit} />
       <div className="row" style={{ justifyContent: "center" }}>
         <button type="button" className="pill" onClick={() => setPhase("manual")}>Adjust crop</button>
-        {work !== file && <button type="button" className="pill" onClick={() => { setWork(file); onEdit({ ...FRESH }); setPhase("failed"); }}>Use original photo</button>}
+        {work !== file && <button type="button" className="pill" onClick={() => { setBase(null); setWork(file); onEdit({ ...FRESH }); setPhase("failed"); }}>Use original photo</button>}
+        {work !== file && base && <button type="button" className="pill" onClick={async () => { const on = !enh; setEnh(on); setWork(on ? await enhanceFile(base) : base); }}>{enh ? "Clear text: On" : "Clear text: Off"}</button>}
       </div></>}
   </div>);
 }

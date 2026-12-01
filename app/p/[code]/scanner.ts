@@ -155,3 +155,44 @@ export async function canvasToJpegFile(c: HTMLCanvasElement, name: string): Prom
   const blob: Blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("encode-fail"))), "image/jpeg", 0.92));
   return new File([blob], name, { type: "image/jpeg" });
 }
+
+// Scanner-style "enhance": removes shadows/uneven light by dividing by an estimated
+// paper background, then boosts contrast so text is darker and paper whiter. Colour kept.
+export function enhanceCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
+  const w = src.width, h = src.height;
+  const sw = Math.max(8, Math.round(w / 12)), sh = Math.max(8, Math.round(h / 12));
+  const small = document.createElement("canvas"); small.width = sw; small.height = sh;
+  const sctx = small.getContext("2d"); if (!sctx) return src;
+  sctx.drawImage(src, 0, 0, sw, sh);
+  const sd = sctx.getImageData(0, 0, sw, sh).data;
+  // local max of luminance over a window ~ paper brightness per channel
+  const r = 4;
+  const bg = new Float32Array(sw * sh * 3);
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+    let mr = 0, mg = 0, mb = 0;
+    for (let dy = -r; dy <= r; dy++) { const yy = Math.min(sh - 1, Math.max(0, y + dy));
+      for (let dx = -r; dx <= r; dx++) { const xx = Math.min(sw - 1, Math.max(0, x + dx)); const i = (yy * sw + xx) * 4;
+        if (sd[i] > mr) mr = sd[i]; if (sd[i + 1] > mg) mg = sd[i + 1]; if (sd[i + 2] > mb) mb = sd[i + 2]; } }
+    const o = (y * sw + x) * 3; bg[o] = Math.max(60, mr); bg[o + 1] = Math.max(60, mg); bg[o + 2] = Math.max(60, mb);
+  }
+  const out = document.createElement("canvas"); out.width = w; out.height = h;
+  const ctx = out.getContext("2d"); if (!ctx) return src;
+  ctx.drawImage(src, 0, 0);
+  const im = ctx.getImageData(0, 0, w, h), d = im.data;
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(sh - 1.001, (y / h) * sh); const y0 = Math.floor(fy), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(sw - 1.001, (x / w) * sw); const x0 = Math.floor(fx), tx = fx - x0;
+      const i = (y * w + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        const a = bg[(y0 * sw + x0) * 3 + c], b = bg[(y0 * sw + x0 + 1) * 3 + c], e = bg[((y0 + 1) * sw + x0) * 3 + c], f = bg[((y0 + 1) * sw + x0 + 1) * 3 + c];
+        const B = (a * (1 - tx) + b * tx) * (1 - ty) + (e * (1 - tx) + f * tx) * ty;
+        let v = (d[i + c] / B) * 255;
+        v = (v - 70) * (255 / (235 - 70)); // black point 70, white point 235
+        d[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+    }
+  }
+  ctx.putImageData(im, 0, 0);
+  return out;
+}
