@@ -243,7 +243,8 @@ function IdPreview({ front, back, layout, k }: { front: File; back: File; layout
   const [imgs, setImgs] = useState<Img[] | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
   const refs = useRef<(HTMLCanvasElement | null)[]>([]);
-  useEffect(() => { Promise.all([loadScaled(front, 2000), loadScaled(back, 2000)]).then((ii) => {
+  useEffect(() => { let live = true; Promise.all([loadScaled(front, 2000), loadScaled(back, 2000)]).then((ii) => {
+    if (!live) return;
     setImgs(ii);
     const out: string[] = [];
     ii.forEach((im, i) => {
@@ -253,7 +254,7 @@ function IdPreview({ front, back, layout, k }: { front: File; back: File; layout
       if (!((r > 1.2 && r < 2.0) || (r > 0.5 && r < 0.85))) out.push(`${side} does not have the usual ID card shape. Check the preview below; you can still send it.`);
     });
     setNotes(out);
-  }).catch(() => setImgs(null)); }, [front, back]);
+  }).catch(() => { if (live) setImgs(null); }); return () => { live = false; }; }, [front, back]);
   const pages = imgs ? idPages(imgs[0], imgs[1], layout) : [];
   useEffect(() => { pages.forEach((cards, i) => { const c = refs.current[i]; if (c) drawIdPage(c.getContext("2d")!, c.width, c.height, cards, k); }); });
   return (<div className="row" style={{ justifyContent: "center", alignItems: "flex-start" }}>
