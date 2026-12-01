@@ -32,3 +32,14 @@ export async function deleteJob(_p: JobState, formData: FormData): Promise<JobSt
   revalidatePath("/dashboard/jobs");
   return { ok: true, msg: "Deleted." };
 }
+
+export async function setShopOnline(_p: JobState, formData: FormData): Promise<JobState> {
+  const online = String(formData.get("online")) === "1";
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { msg: "Please log in again." };
+  const { data, error } = await supabase.from("businesses").update({ paused: !online }).eq("owner_id", user.id).select("id");
+  if (error || !data?.length) return { msg: "Could not change the shop status. Please try again." };
+  revalidatePath("/dashboard/jobs");
+  return { ok: true, msg: online ? "Shop is online. Customers can send requests." : "Shop is offline. Customers see that you are not taking requests." };
+}

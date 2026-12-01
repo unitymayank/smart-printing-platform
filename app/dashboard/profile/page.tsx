@@ -10,7 +10,7 @@ async function save(formData: FormData) {
   await supabase.from("businesses").update({
     name, owner_name: f("owner_name", 120), category: f("category", 80), location: f("location", 200),
     description: f("description", 600), welcome_message: f("welcome_message", 300),
-    service_instructions: f("service_instructions", 600), paused: formData.get("paused") === "on",
+    service_instructions: f("service_instructions", 600),
   }).eq("id", business.id);
   redirect("/dashboard/profile?saved=1");
 }
@@ -30,7 +30,6 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
       <label>Description<textarea name="description" defaultValue={business.description ?? ""} rows={3} /></label>
       <label>Welcome message for customers<textarea name="welcome_message" defaultValue={business.welcome_message ?? ""} rows={2} /></label>
       <label>Service instructions<textarea name="service_instructions" defaultValue={business.service_instructions ?? ""} rows={3} /></label>
-      <label className="check"><input type="checkbox" name="paused" defaultChecked={business.paused} /> Pause service (customers see that you are not taking requests)</label>
       <button className="pill">Save</button>
     </form></>);
 }
