@@ -194,9 +194,15 @@ export default function UploadForm({ code }: { code: string }) {
   return (<>
     <form ref={formRef} onSubmit={toPreview} className="form" style={{ display: step === "form" ? undefined : "none" }}>
       <label>Your name (optional)<input name="name" maxLength={80} /></label>
-      <div className="row">
-        <label><input type="radio" checked={mode === "docs"} onChange={() => setMode("docs")} /> Documents</label>
-        <label><input type="radio" checked={mode === "id"} onChange={() => setMode("id")} /> ID card (Aadhaar, PAN...)</label>
+      <div className="modetoggle" role="radiogroup" aria-label="What are you printing?">
+        <button type="button" role="radio" aria-checked={mode === "docs"} className={"modecard" + (mode === "docs" ? " sel" : "")} onClick={() => setMode("docs")}>
+          <strong>Documents</strong>
+          <span className="muted">PDF, photos or Word files, up to 5 at once</span>
+        </button>
+        <button type="button" role="radio" aria-checked={mode === "id"} className={"modecard" + (mode === "id" ? " sel" : "")} onClick={() => setMode("id")}>
+          <strong>ID card</strong>
+          <span className="muted">Aadhaar, PAN or any ID, front and back</span>
+        </button>
       </div>
       {mode === "docs" ? <label>Files (PDF, JPG, PNG or DOCX, up to 5 files, 20 MB each)
         <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={check} /></label> : <>
