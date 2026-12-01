@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getOrCreateBusiness } from "@/lib/business";
-import { setJobStatus, deleteJob } from "./actions";
+import JobControls from "./JobControls";
 const LABEL: Record<string,string> = { submitted:"New", pending_approval:"New", approved:"Approved", rejected:"Rejected", queued:"Waiting to print", printing:"Printing", printed:"Printed", ready_for_pickup:"Ready for pickup", failed:"Failed", printer_offline:"Printer offline", cancelled:"Cancelled" };
 const NEXT: Record<string,[string,string][]> = { submitted:[["approved","Approve"],["rejected","Reject"]], pending_approval:[["approved","Approve"],["rejected","Reject"]], approved:[["queued","Send to print queue"],["rejected","Reject"]], queued:[["printed","Mark printed"],["cancelled","Cancel"]], printing:[["printed","Mark printed"]], printed:[["ready_for_pickup","Ready for pickup"]], failed:[["queued","Retry"],["cancelled","Cancel"]], printer_offline:[["queued","Retry"],["cancelled","Cancel"]] };
 export default async function Jobs() {
@@ -27,12 +27,7 @@ export default async function Jobs() {
       {j.settings.id_mode && <span><b>ID card:</b> {j.settings.id_mode === "duplex" ? "front and back on the two sides of one A4 sheet (print double-sided)" : "front and back on the same side of one A4 page"}</span>}
       {j.settings.note && <span className="muted">Note: {j.settings.note}</span>}
       {j.files.map((f: any, i: number) => <a key={i} href={f.url} target="_blank" rel="noreferrer">{f.name}</a>)}
-    <form action={setJobStatus} className="row">
-        <input type="hidden" name="id" value={j.id} />
-        <input name="note" placeholder="Note to customer (optional)" maxLength={500} />
-        {(NEXT[j.status] ?? []).map(([v, t]) => <button key={v} name="status" value={v} className="pill">{t}</button>)}
-      </form>
-      <form action={deleteJob}><input type="hidden" name="id" value={j.id} /><button className="ghost">Delete request and files</button></form>
+    <JobControls id={j.id} options={NEXT[j.status] ?? []} />
       {j.owner_note && <span className="muted">Your note: {j.owner_note}</span>}
     </div>))}
   </>);
