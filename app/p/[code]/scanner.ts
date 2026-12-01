@@ -4,7 +4,7 @@
 // phones. Photos never leave the customer's device for scanning.
 
 export type Pt = { x: number; y: number }; // normalized 0..1 of the image it came from
-type Img = HTMLImageElement | ImageBitmap;
+type Img = HTMLImageElement | ImageBitmap | HTMLCanvasElement;
 
 function toCanvas(img: Img, maxEdge: number): HTMLCanvasElement {
   const s = Math.min(1, maxEdge / Math.max(img.width, img.height));

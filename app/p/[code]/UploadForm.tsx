@@ -1,10 +1,10 @@
 "use client";
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { submitJob, type SubmitState } from "./actions";
 import { enhanceCanvas, findDocument, warpDocument, canvasToJpegFile, type Pt } from "./scanner";
 
 type Edit = { cx: number; cy: number; zoom: number; rot: number };
-type Img = HTMLImageElement | ImageBitmap;
+type Img = HTMLImageElement | ImageBitmap | HTMLCanvasElement;
 const FRESH: Edit = { cx: 0.5, cy: 0.5, zoom: 1, rot: 0 };
 const isImg = (f: File) => /\.(png|jpe?g)$/i.test(f.name);
 const A4 = { w: 2480, h: 3508 }; // 300 dpi, used for the file sent to the shop
@@ -44,14 +44,37 @@ function PageEditor({ file, edit, onEdit }: { file: File; edit: Edit; onEdit: (e
 }
 
 // Manual crop: original photo with four draggable corners, then Apply crop.
-function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners: Pt[] | null; onApply: (f: File) => void; onCancel: () => void }) {
+function rectPts(x0: number, y0: number, x1: number, y1: number): Pt[] {
+  const a = Math.min(x0, x1), b = Math.min(y0, y1), c = Math.max(x0, x1), d = Math.max(y0, y1);
+  return [{ x: a, y: b }, { x: c, y: b }, { x: c, y: d }, { x: a, y: d }];
+}
+// Turn an image by any angle on a canvas big enough to hold it; the corners fill white.
+function rotateImg(src: Img, deg: number): HTMLCanvasElement {
+  const r = (deg * Math.PI) / 180, cs = Math.abs(Math.cos(r)), sn = Math.abs(Math.sin(r));
+  const w = Math.round(src.width * cs + src.height * sn), h = Math.round(src.width * sn + src.height * cs);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d"); if (!x) throw new Error("canvas-memory");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.translate(w / 2, h / 2); x.rotate(r); x.drawImage(src, -src.width / 2, -src.height / 2);
+  return c;
+}
+function ScanEditor({ file, base, corners, onApply, onCancel }: { file: File; base: File; corners: Pt[] | null; onApply: (f: File) => void; onCancel: () => void }) {
+  // Default: a straight rectangle on the already straightened image. "Free corners" works on the original photo.
   const ref = useRef<HTMLCanvasElement>(null);
-  const [img, setImg] = useState<Img | null>(null);
-  const [pts, setPts] = useState<Pt[]>(corners ?? [{ x: 0.08, y: 0.08 }, { x: 0.92, y: 0.08 }, { x: 0.92, y: 0.92 }, { x: 0.08, y: 0.92 }]);
+  const [free, setFree] = useState(false);
+  const showFile = free ? file : base;
+  const [raw, setRaw] = useState<Img | null>(null);
+  const [quarter, setQuarter] = useState(0);
+  const [fine, setFine] = useState(0);
+  const angle = free ? 0 : quarter * 90 + fine;
+  const img = useMemo<Img | null>(() => (raw ? (angle === 0 ? raw : rotateImg(raw, angle)) : null), [raw, angle]);
+  const [freeP, setFreeP] = useState<Pt[]>(corners ?? rectPts(0.08, 0.08, 0.92, 0.92));
+  const [rectP, setRectP] = useState<Pt[]>(rectPts(0.03, 0.03, 0.97, 0.97));
+  const pts = free ? freeP : rectP;
+  const setPts = free ? setFreeP : setRectP;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const drag = useRef<{ kind: "corner" | "edge" | "all"; i: number; last: Pt } | null>(null);
-  useEffect(() => { let live = true; loadScaled(file, 1400).then((i) => { if (live) setImg(i); }).catch(() => {}); return () => { live = false; }; }, [file]);
+  const drag = useRef<{ kind: "corner" | "edge" | "all"; i: number; last: Pt; opp: Pt } | null>(null);
+  useEffect(() => { let live = true; setRaw(null); loadScaled(showFile, 1400).then((i) => { if (live) setRaw(i); }).catch(() => {}); return () => { live = false; }; }, [showFile]);
   useEffect(() => {
     const c = ref.current; if (!c || !img) return;
     const ctx = c.getContext("2d")!;
@@ -76,29 +99,43 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
     ev.currentTarget.setPointerCapture(ev.pointerId); const p = loc(ev);
     let ci = 0, cd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < cd) { cd = d; ci = i; } });
     let ei = 0, ed = Infinity; pts.forEach((q, i) => { const n = pts[(i + 1) % 4], d = Math.hypot((q.x + n.x) / 2 - p.x, (q.y + n.y) / 2 - p.y); if (d < ed) { ed = d; ei = i; } });
-    if (cd < 0.09) drag.current = { kind: "corner", i: ci, last: p };
-    else if (ed < 0.07) drag.current = { kind: "edge", i: ei, last: p };
-    else if (inside(p)) drag.current = { kind: "all", i: 0, last: p };
-    else drag.current = { kind: "corner", i: ci, last: p };
+    const opp = (i: number) => pts[(i + 2) % 4];
+    if (cd < 0.09) drag.current = { kind: "corner", i: ci, last: p, opp: opp(ci) };
+    else if (ed < 0.07) drag.current = { kind: "edge", i: ei, last: p, opp: opp(ei) };
+    else if (inside(p)) drag.current = { kind: "all", i: 0, last: p, opp: pts[0] };
+    else drag.current = { kind: "corner", i: ci, last: p, opp: opp(ci) };
     move(ev);
   };
   const move = (ev: React.PointerEvent<HTMLCanvasElement>) => {
-    const d = drag.current; if (!d) return; const p = loc(ev); const dx = p.x - d.last.x, dy = p.y - d.last.y;
-    if (d.kind === "corner") setPts((old) => old.map((q, i) => (i === d.i ? { x: clamp(p.x), y: clamp(p.y) } : q)));
-    else {
+    const d = drag.current; if (!d) return; const p = loc(ev); let dx = p.x - d.last.x, dy = p.y - d.last.y;
+    if (d.kind === "corner") {
+      const px = clamp(p.x), py = clamp(p.y);
+      if (free) setPts((old) => old.map((q, i) => (i === d.i ? { x: px, y: py } : q)));
+      else setPts(rectPts(px, py, d.opp.x, d.opp.y));
+    } else {
       const idx = d.kind === "edge" ? [d.i, (d.i + 1) % 4] : [0, 1, 2, 3];
+      if (d.kind === "edge" && !free) { if (d.i % 2 === 0) dx = 0; else dy = 0; }
       setPts((old) => { const xs = idx.map((i) => old[i].x + dx), ys = idx.map((i) => old[i].y + dy);
-        const sx = Math.min(0, ...xs) < 0 ? -Math.min(...xs) : Math.max(...xs) > 1 ? 1 - Math.max(...xs) : 0;
+        const sx = Math.min(...xs) < 0 ? -Math.min(...xs) : Math.max(...xs) > 1 ? 1 - Math.max(...xs) : 0;
         const sy = Math.min(...ys) < 0 ? -Math.min(...ys) : Math.max(...ys) > 1 ? 1 - Math.max(...ys) : 0;
-        return old.map((q, i) => (idx.includes(i) ? { x: q.x + dx + sx, y: q.y + dy + sy } : q)); });
+        const next = old.map((q, i) => (idx.includes(i) ? { x: q.x + dx + sx, y: q.y + dy + sy } : q));
+        return free ? next : rectPts(Math.min(...next.map((q) => q.x)), Math.min(...next.map((q) => q.y)), Math.max(...next.map((q) => q.x)), Math.max(...next.map((q) => q.y))); });
     }
     d.last = p;
   };
   async function apply() {
     setBusy(true); setErr("");
     try {
-      const bmp = await loadScaled(file, 3300);
-      const out = warpDocument(bmp, pts);
+      const bmp0 = await loadScaled(showFile, 3300);
+      const bmp = angle === 0 ? bmp0 : rotateImg(bmp0, angle);
+      let out: HTMLCanvasElement;
+      if (free) out = warpDocument(bmp, pts);
+      else {
+        const x0 = pts[0].x * bmp.width, y0 = pts[0].y * bmp.height, w = Math.max(8, (pts[2].x - pts[0].x) * bmp.width), h = Math.max(8, (pts[2].y - pts[0].y) * bmp.height);
+        out = document.createElement("canvas"); out.width = Math.round(w); out.height = Math.round(h);
+        const cx = out.getContext("2d"); if (!cx) throw new Error("canvas-memory");
+        cx.drawImage(bmp, x0, y0, w, h, 0, 0, out.width, out.height);
+      }
       onApply(await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg"));
     } catch { setErr("Could not crop this photo. Check the corners and try again."); }
     setBusy(false);
@@ -107,7 +144,12 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
     <b>{file.name}</b>
     <canvas ref={ref} width={img?.width ?? 640} height={img?.height ?? 480} onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)}
       style={{ width: "100%", maxWidth: 360, border: "1px solid #bbb", background: "#fff", touchAction: "none", cursor: "crosshair" }} />
-    <span className="muted">Drag the blue corners to fit the document. Drag a square on a side to move that side, or drag inside the box to move all of it. Then tap Apply crop.</span>
+    <span className="muted">{free ? "Free corners: drag each blue corner onto a corner of the page, even if the photo is tilted. " : "Drag a corner or a side square to resize the box, or drag inside to move it. "}Then tap Apply crop.</span>
+    {!free && <div className="row" style={{ justifyContent: "center" }}>
+      <button type="button" className="pill" disabled={busy} onClick={() => { setQuarter((q) => (q + 3) % 4); setRectP(rectPts(0.03, 0.03, 0.97, 0.97)); }}>Rotate left</button>
+      <button type="button" className="pill" disabled={busy} onClick={() => { setQuarter((q) => (q + 1) % 4); setRectP(rectPts(0.03, 0.03, 0.97, 0.97)); }}>Rotate right</button></div>}
+    {!free && <label>Fine tilt ({fine > 0 ? "+" : ""}{fine} degrees)<input type="range" min={-15} max={15} step={0.5} value={fine} onChange={(e) => setFine(+e.target.value)} /></label>}
+    <button type="button" className="pill" disabled={busy} onClick={() => setFree(!free)}>{free ? "Back to straight box" : "Free corners (for tilted photos)"}</button>
     {err && <span className="err" role="alert">{err}</span>}
     <div className="row">
       <button type="button" className="pill" disabled={busy} onClick={onCancel}>Cancel</button>
@@ -119,6 +161,7 @@ function ScanEditor({ file, corners, onApply, onCancel }: { file: File; corners:
 function IdSideScanner({ side, file, onWork }: { side: string; file: File; onWork: (f: File) => void }) {
   const [work, setWorkState] = useState<File>(file);
   const setWork = (f: File) => { setWorkState(f); onWork(f); };
+  const [base, setBase] = useState<File | null>(null);
   const [corners, setCorners] = useState<Pt[] | null>(null);
   const [phase, setPhase] = useState<"scanning" | "done" | "failed" | "manual">("scanning");
   useEffect(() => {
@@ -134,17 +177,17 @@ function IdSideScanner({ side, file, onWork }: { side: string; file: File; onWor
         const out = warpDocument(big, pts);
         const f = await canvasToJpegFile(out, file.name.replace(/\.\w+$/, "") + "-scan.jpg");
         if (!live) return;
-        setWork(f); setPhase("done");
+        setBase(f); setWork(f); setPhase("done");
       } catch { if (live) setPhase("failed"); }
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
-  if (phase === "manual") return <ScanEditor file={file} corners={corners} onApply={(f) => { setWork(f); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
+  if (phase === "manual") return <ScanEditor file={file} base={base ?? file} corners={corners} onApply={(f) => { setBase(f); setWork(f); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
   return (<div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
     <span className="muted">{side}: {phase === "scanning" ? "finding the card..." : phase === "done" && work !== file ? "card found and straightened." : "using the original photo (no card edges found)."}</span>
     {phase !== "scanning" && <button type="button" className="pill" onClick={() => setPhase("manual")}>Adjust crop</button>}
-    {phase !== "scanning" && work !== file && <button type="button" className="pill" onClick={() => { setWork(file); setPhase("failed"); }}>Use original photo</button>}
+    {phase !== "scanning" && work !== file && <button type="button" className="pill" onClick={() => { setBase(null); setWork(file); setPhase("failed"); }}>Use original photo</button>}
   </div>);
 }
 
@@ -183,7 +226,7 @@ function ScannedPageEditor({ file, edit, onEdit, onWork }: { file: File; edit: E
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [file]);
-  if (phase === "manual") return <ScanEditor file={file} corners={corners} onApply={async (f) => { setBase(f); setEnh(true); setWork(await enhanceFile(f)); onEdit({ ...FRESH }); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
+  if (phase === "manual") return <ScanEditor file={file} base={base ?? file} corners={corners} onApply={async (f) => { setBase(f); setEnh(true); setWork(await enhanceFile(f)); onEdit({ ...FRESH }); setPhase("done"); }} onCancel={() => setPhase(work === file ? "failed" : "done")} />;
   return (<div style={{ display: "contents" }}>
     {phase === "scanning" && <div className="panel" style={{ alignItems: "center" }}><b>{file.name}</b><span className="muted" role="status">Finding the document in your photo... the first scan can take a few seconds.</span></div>}
     {phase !== "scanning" && <>
