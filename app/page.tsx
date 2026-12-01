@@ -16,7 +16,7 @@ export default function Home() {
       </section>
     </main>
     <section id="how" className="info-sec"><h2 className="h2">How it works</h2>
-      <ol><li>The shop gets a permanent QR code and puts it on the counter.</li><li>A customer scans it, uploads files (or front and back of an ID card), previews them on an A4 page and sends.</li><li>The owner sees the request, checks the file and approves or rejects it. Nothing prints without that tap.</li><li>A small helper on the shop computer prints approved jobs on any printer the computer can use.</li></ol></section>
+      <ol><li>The shop gets a permanent QR code and puts it on the counter.</li><li>A customer scans it, uploads files (or front and back of an ID card), previews them on an A4 page and sends.</li><li>The owner sees the request, checks the file and taps Print. Nothing prints without that tap.</li><li>The request opens laid out on an A4 page and the computer's normal print window appears. The owner picks the printer and confirms - no extra software to install.</li></ol></section>
     <section id="shops" className="info-sec"><h2 className="h2">For shops</h2>
       <p>Free to start. No customer accounts, no WhatsApp back and forth. Works with the printer you already have. Customers see a pickup code when they send, so you always know which job is whose.</p></section>
     <section id="faq" className="info-sec"><h2 className="h2">FAQ</h2>
