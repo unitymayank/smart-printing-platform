@@ -13,7 +13,8 @@ export async function setJobStatus(_p: JobState, formData: FormData): Promise<Jo
   const { error } = await supabase.rpc("owner_set_job_status", { p_job: id, p_status: status, p_note: note, p_customer_note: cnote });
   if (error) return { msg: "Could not update: " + error.message };
   revalidatePath("/dashboard/jobs");
-  return { ok: true, msg: "Done, request is now: " + status };
+  const NICE: Record<string, string> = { approved: "approved", queued: "sent to the print queue", printed: "marked printed", ready_for_pickup: "marked ready for pickup", rejected: "rejected", cancelled: "cancelled" };
+  return { ok: true, msg: "Done: " + (NICE[status] ?? status) + "." };
 }
 
 export async function deleteJob(_p: JobState, formData: FormData): Promise<JobState> {
