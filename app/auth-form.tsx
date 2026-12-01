@@ -51,7 +51,7 @@ export default function AuthForm({ mode }: { mode: "login" | "signup" }) {
         </label>
         {msg && <p role="alert" className={msg.kind === "error" ? "err" : "info"}>{msg.text}</p>}
         <button className="pill lg" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Log in" : "Create account"}</button>
-        <p className="alt">{mode === "login" ? <>No account?<a className="pill" href="mailto:mayank23148@gmail.com?subject=Mchhapo%20account%20request&body=Hi%2C%20I%20want%20a%20Mchhapo%20account%20for%20my%20print%20shop.%0A%0AShop%20name%3A%20%0AMy%20email%3A%20%0AI%20want%20a%20trial%20account%3A%20yes%20%2F%20no">Create new account</a><br />This opens an email to the admin asking for an account.</> : <>Already have an account? <a href="/login">Log in</a></>}</p>
+        <p className="alt">{mode === "login" ? <>No account?<a className="pill" href="mailto:mayank23148@gmail.com?subject=Mchhapo%20account%20request&body=Hi%2C%20I%20want%20a%20Mchhapo%20account%20for%20my%20print%20shop.%0A%0AShop%20name%3A%20%0AMy%20email%3A%20%0AI%20want%20a%20trial%20account%3A%20yes%20%2F%20no">Create new account</a><br />This opens an email to the admin asking for an account. No email app? Write to mayank23148@gmail.com.</> : <>Already have an account? <a href="/login">Log in</a></>}</p>
       </form>
     </main>
   );
