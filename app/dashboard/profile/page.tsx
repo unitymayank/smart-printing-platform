@@ -19,7 +19,8 @@ export default async function Profile({ searchParams }: { searchParams: Promise<
   const { user, business } = await getOrCreateBusiness();
   if (!user || !business) redirect("/login");
   return (<>
-    <h1 className="h2">Business profile</h1>
+    <h1 className="h2">Account</h1>
+    <p><a className="pill" href="/dashboard/password">Change password</a></p>
     {sp.saved && <p className="info">Saved.</p>}{sp.e && <p className="err">Business name must be at least 2 characters.</p>}
     <form action={save} className="panel form">
       <label>Business name<input name="name" defaultValue={business.name} required /></label>

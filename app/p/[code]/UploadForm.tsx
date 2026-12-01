@@ -452,40 +452,32 @@ export default function UploadForm({ code }: { code: string }) {
   return (<>
     <form ref={formRef} onSubmit={toPreview} className="form" style={{ display: step === "form" ? undefined : "none" }}>
       <label>Your name<input name="name" maxLength={80} required autoComplete="name" /></label>
-      <div className="modetoggle" role="radiogroup" aria-label="What are you printing?">
-        <button type="button" role="radio" aria-checked={mode === "auto"} className={"modecard" + (mode === "auto" ? " sel" : "")} onClick={() => setMode("auto")}>
-          <strong>Auto</strong>
-          <span className="muted">We work out if it is an ID card or a document</span>
-        </button>
-        <button type="button" role="radio" aria-checked={mode === "docs"} className={"modecard" + (mode === "docs" ? " sel" : "")} onClick={() => setMode("docs")}>
-          <strong>Documents</strong>
-          <span className="muted">PDF, photos or Word files, up to 5 at once</span>
-        </button>
-        <button type="button" role="radio" aria-checked={mode === "id"} className={"modecard" + (mode === "id" ? " sel" : "")} onClick={() => setMode("id")}>
-          <strong>ID card</strong>
-          <span className="muted">Aadhaar, PAN or any ID, front and back</span>
-        </button>
-      </div>
-      {mode === "auto" || mode === "docs" ? <label>Files (PDF, JPG, PNG or DOCX, up to 5 files, 20 MB each)
-        <input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={check} /></label> : <>
+      <p className="muted" style={{ margin: 0 }}>Step 1 of 3: your name and files</p>
+      {mode === "auto" || mode === "docs" ? <><label>Add files<input type="file" name="files" multiple accept=".pdf,.png,.jpg,.jpeg,.docx" onChange={check} /></label>
+        <span className="muted">PDF, JPG, PNG or Word. Up to 5 files, 20 MB each.</span>
+        <button type="button" className="ghost" style={{ justifySelf: "start" }} onClick={() => setMode("id")}>Printing an ID card? Tap here</button></> : <>
         <label>ID front (photo or scan, JPG or PNG)<input type="file" name="idfront" accept=".png,.jpg,.jpeg" /></label>
         <label>ID back (photo or scan, JPG or PNG)<input type="file" name="idback" accept=".png,.jpg,.jpeg" /></label>
         <label>How should it print?<select value={layout} onChange={(e) => setLayout(e.target.value as IdLayout)}>
           <option value="same">Front and back on the same side of one A4 page</option>
           <option value="duplex">Front on one side, back on the other side of the A4 sheet</option></select></label>
-        <span className="muted">Your ID images stay private: they go only to this shop, and are not read by any AI.</span></>}
+        <span className="muted">Your ID images stay private: they go only to this shop, and are not read by any AI.</span>
+        <button type="button" className="ghost" style={{ justifySelf: "start" }} onClick={() => setMode("auto")}>Not an ID card? Back to normal files</button></>}
+      <details className="more"><summary>More options (copies, colour, sides, paper, pages, note)</summary>
       <label>Copies<input type="number" name="copies" min={1} max={100} defaultValue={1} /></label>
       <label>Colour<select name="color"><option value="bw">Black and white</option><option value="color">Colour</option></select></label>
       <label>Sides<select name="sides"><option value="single">Single side</option><option value="double">Both sides</option></select></label>
       <label>Paper<select name="paper"><option>A4</option><option>A3</option><option>Letter</option></select></label>
       <label>Pages (optional, e.g. 1-3, 5)<input name="pages" maxLength={40} /></label>
       <label>Note for the shop (optional)<textarea name="note" rows={2} maxLength={300} /></label>
+      </details>
       {step === "form" && err && <p className="err" role="alert">{err}</p>}
-      <button className="pill">Preview on A4</button>
+      <button className="pill">Next</button>
       <p className="muted">Nothing is sent yet. You check how it looks first. The shop owner reviews your request before anything prints.</p>
     </form>
     {step === "preview" && (<div className="form">
       <h2 className="h2">Check your pages</h2>
+      <p className="muted" style={{ textAlign: "center", margin: 0 }}>Step 2 of 3. Then tap Send to shop (step 3).</p>
       {guessNote && <p className="muted" style={{ textAlign: "center" }} role="status">{guessNote}</p>}
       {mode === "docs" && <div className="row" style={{ justifyContent: "center" }}><button type="button" className="pill" onClick={switchToId}>Not right? Switch to ID card</button></div>}
       {mode === "id" && <div className="row" style={{ justifyContent: "center" }}><button type="button" className="pill" onClick={switchToDocs}>Not right? Switch to Documents</button></div>}

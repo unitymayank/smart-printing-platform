@@ -9,6 +9,7 @@ const istDate = (d: Date) => new Date(d.getTime() + 5.5 * 3600 * 1000).toISOStri
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { user, business, supabase } = await getOrCreateBusiness();
   if (!user) redirect("/login");
+  if (business) redirect("/dashboard/jobs");
   const today = istDate(new Date());
   const sp = await searchParams;
   const picked = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) && sp.date <= today ? sp.date : today;

@@ -76,3 +76,4 @@ html[data-theme=dark] .pill{background:#e6ebf2;color:#0b1220}
 html[data-theme=dark] .err{color:#fca5a5}
 html[data-theme=dark] .themebtn{background:#151f33;color:#e6ebf2;border-color:#34445f}
 html[data-theme=dark] .info-sec{color:#e6ebf2}
+.more{display:grid;gap:12px}.more summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}.more[open] summary{margin-bottom:4px}

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getOrCreateBusiness } from "@/lib/business";
+import { getOrCreateBusiness, siteUrl } from "@/lib/business";
 import JobControls from "./JobControls";
 const LABEL: Record<string,string> = { submitted:"New", pending_approval:"New", approved:"Approved", rejected:"Rejected", queued:"Waiting to print", printing:"Printing", printed:"Printed", ready_for_pickup:"Ready for pickup", failed:"Failed", printer_offline:"Printer offline", cancelled:"Cancelled" };
 const NEXT: Record<string,[string,string][]> = { submitted:[["rejected","Reject"]], pending_approval:[["rejected","Reject"]], approved:[["rejected","Reject"]], queued:[["printed","Mark printed"],["cancelled","Cancel"]], printing:[["printed","Mark printed"]], printed:[["ready_for_pickup","Ready for pickup"]], failed:[["cancelled","Cancel"]], printer_offline:[["cancelled","Cancel"]] };
@@ -20,6 +20,8 @@ export default async function Jobs() {
   }));
   return (<>
     <h1 className="h2">Requests</h1>
+    <div className="panel"><b>Your customer link</b><p className="mono">{siteUrl()}/p/{business.code}</p>
+      <div className="row"><a className="pill" href="/dashboard/qr">Get your QR code</a><a className="ghost" href="/dashboard/reports">Daily report</a></div></div>
     {rows.length === 0 && <p className="muted">No requests yet. Share your QR code.</p>}
     {rows.map((j: any) => (<div className="panel" key={j.id}>
       <b>Code {j.pickup_code} · {LABEL[j.status] ?? j.status}</b>

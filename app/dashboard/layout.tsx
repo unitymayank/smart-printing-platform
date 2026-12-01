@@ -7,8 +7,8 @@ export default async function DashLayout({ children }: { children: React.ReactNo
   let admin = false;
   if (user) { const { data } = await supabase.from("profiles").select("is_admin").eq("id", user.id).maybeSingle(); admin = !!data?.is_admin; }
   return (<div className="dash">
-    <header className="dashbar"><a className="brand" href="/dashboard">Mchhapo</a>
-      <nav><a href="/dashboard">Overview</a><a href="/dashboard/profile">Profile</a><a href="/dashboard/jobs">Requests</a><a href="/dashboard/qr">QR code</a><a href="/dashboard/password">Password</a>{admin && <a href="/dashboard/admin">Admin</a>}
+    <header className="dashbar"><a className="brand" href="/dashboard/jobs">Mchhapo</a>
+      <nav><a href="/dashboard/jobs">Requests</a><a href="/dashboard/qr">QR code</a><a href="/dashboard/profile">Account</a>{admin && <a href="/dashboard/admin">Admin</a>}
       <form action="/auth/signout" method="post"><button className="ghost">Log out</button></form></nav></header>
     {user && <NewRequestAlerts />}
     <div className="dashbody">{children}</div></div>);
