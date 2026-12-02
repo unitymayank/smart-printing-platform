@@ -1,4 +1,5 @@
 "use server";
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { supabaseServer } from "@/lib/supabase/server";
 export type PState = { ok?: boolean; msg?: string } | null;
@@ -19,5 +20,5 @@ export async function markPrinted(_p: PState, formData: FormData): Promise<PStat
   const { error } = await supabase.rpc("owner_set_job_status", { p_job: id, p_status: "printed", p_note: null, p_customer_note: null });
   if (error) return { msg: "Could not mark printed: " + error.message };
   revalidatePath("/dashboard/jobs");
-  return { ok: true, msg: "Marked printed." };
+  redirect("/dashboard/jobs");
 }

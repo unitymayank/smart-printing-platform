@@ -18,11 +18,15 @@ export default function PrintView({ id, code, files }: { id: string; code: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   // Open the normal browser print dialog once all page images are ready.
+  const autoPrinted = useRef(false);
   useEffect(() => {
-    if (imgs.length === 0) return;
-    const t = setTimeout(() => { if (loaded.current >= imgs.length) window.print(); }, 400);
-    return () => clearTimeout(t);
-  });
+    if (imgs.length === 0 || autoPrinted.current) return;
+    const t = setInterval(() => {
+      if (loaded.current >= imgs.length && !autoPrinted.current) { autoPrinted.current = true; clearInterval(t); window.print(); }
+    }, 300);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (<>
     <div className="panel noprint" style={{ maxWidth: 640, margin: "24px auto" }}>
       <b>Printing request {code}</b>
